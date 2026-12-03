@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { getImpactedProcesses, isCriticalOrEssential, normalizeCriticidad } from './biaUtils';
+import { getImpactedProcesses, groupImpactedProcesses, isCriticalOrEssential, normalizeCriticidad } from './biaUtils';
 import { calcDistanceKm, formatDistanceKm } from './geoUtils';
 
 export const generatePDFReport = (allSedes, affectedSedes, nearbySedes, eventDetails, user, mapImg, chartsImg, infrastructurePoints, affectedColaboradores = [], options = {}) => {
@@ -67,13 +67,14 @@ export const generatePDFReport = (allSedes, affectedSedes, nearbySedes, eventDet
         const radiusVal = options.bufferRadiusKm || 2;
         const radiusLabel = radiusVal < 1 ? `${radiusVal * 1000}m` : `${radiusVal}km`;
 
-        // Procesos BIA que pueden interrumpirse en las sedes impactadas
+        // Subprocesos en posible riesgo consolidados (sin duplicar por sede/compañía)
         const impactedProcesses = getImpactedProcesses(affectedSedes, nearbySedes);
-        const biaCritico = impactedProcesses.filter(p => normalizeCriticidad(p.criticidad) === 'Crítico').length;
-        const biaEsencial = impactedProcesses.filter(p => normalizeCriticidad(p.criticidad) === 'Esencial').length;
-        const biaImportante = impactedProcesses.filter(p => normalizeCriticidad(p.criticidad) === 'Importante').length;
-        const biaApoyo = impactedProcesses.filter(p => normalizeCriticidad(p.criticidad) === 'De Apoyo').length;
-        const criticalBiaProcesses = impactedProcesses.filter(p => isCriticalOrEssential(p.criticidad));
+        const groupedImpacted = groupImpactedProcesses(impactedProcesses);
+        const biaCritico = groupedImpacted.filter(p => normalizeCriticidad(p.criticidad) === 'Crítico').length;
+        const biaEsencial = groupedImpacted.filter(p => normalizeCriticidad(p.criticidad) === 'Esencial').length;
+        const biaImportante = groupedImpacted.filter(p => normalizeCriticidad(p.criticidad) === 'Importante').length;
+        const biaApoyo = groupedImpacted.filter(p => normalizeCriticidad(p.criticidad) === 'De Apoyo').length;
+        const criticalBiaProcesses = groupedImpacted.filter(p => isCriticalOrEssential(p.criticidad));
 
         autoTable(doc, {
             startY: currentY,
@@ -81,7 +82,7 @@ export const generatePDFReport = (allSedes, affectedSedes, nearbySedes, eventDet
             body: [
                 ['Sedes Afectadas (Zona Directa)', affCount],
                 [`Sedes Cercanas (Radio ${radiusLabel})`, nearCount],
-                ['Procesos que Pueden Interrumpirse (BIA)', impactedProcesses.length > 0 ? `${impactedProcesses.length} (Crítico: ${biaCritico}, Esencial: ${biaEsencial}, Importante: ${biaImportante}, De Apoyo: ${biaApoyo})` : '0 (Crítico: 0, Esencial: 0, Importante: 0, De Apoyo: 0)'],
+                ['Subprocesos en Posible Riesgo', groupedImpacted.length > 0 ? `${groupedImpacted.length} (Crítico: ${biaCritico}, Esencial: ${biaEsencial}, Importante: ${biaImportante}, De Apoyo: ${biaApoyo})` : '0 (Crítico: 0, Esencial: 0, Importante: 0, De Apoyo: 0)'],
                 ['Colaboradores en Zona de Riesgo', `${colabCount} (Presencial: ${presencial}, Remoto: ${remoto})`]
             ],
             theme: 'grid',
@@ -409,26 +410,33 @@ export const generatePDFReport = (allSedes, affectedSedes, nearbySedes, eventDet
         renderTable('Sedes Afectadas (Zona Directa)', affectedSedes, [220, 38, 38]); // Red
         renderTable(`Sedes Cercanas (< ${radiusLabel})`, nearbySedes, [234, 88, 12]); // Orange
 
-        // --- Tabla de Procesos que Pueden Interrumpirse (BIA — Solo Crítico y Esencial) ---
-        if (impactedProcesses.length > 0) {
+        // --- Tabla Consolidada de Subprocesos en Posible Riesgo (Solo Crítico y Esencial) ---
+        if (groupedImpacted.length > 0) {
             if (currentY > 235) { doc.addPage(); currentY = 20; }
 
             doc.setFontSize(12);
             doc.setTextColor(15, 23, 42);
-            doc.text(`Procesos Críticos y Esenciales que Pueden Interrumpirse — BIA (${criticalBiaProcesses.length} de ${impactedProcesses.length})`, 14, currentY);
-            currentY += 4;
-
-            doc.setFontSize(8);
-            doc.setTextColor(71, 85, 105);
-            doc.text(`Filtro de informe: solo categorías Crítico (${biaCritico}) y Esencial (${biaEsencial}). También en zona: Importante (${biaImportante}) y De Apoyo (${biaApoyo}) — detalle completo en Excel (.xlsx).`, 14, currentY + 1);
+            doc.text(`Subprocesos en Posible Riesgo — Críticos y Esenciales (${criticalBiaProcesses.length})`, 14, currentY);
             currentY += 5;
 
             if (criticalBiaProcesses.length > 0) {
+                const formatSedesRiesgo = (p) => {
+                    const parts = [];
+                    if (p.sedesDirectas.length > 0) {
+                        const prefix = p.sedesDirectas.length > 3 ? `Directa (${p.sedesDirectas.length}): ` : 'Directa: ';
+                        parts.push(`${prefix}${p.sedesDirectas.join(', ')}`);
+                    }
+                    if (p.sedesCercanas.length > 0) {
+                        const prefix = p.sedesCercanas.length > 3 ? `Cercana (${p.sedesCercanas.length}): ` : 'Cercana: ';
+                        parts.push(`${prefix}${p.sedesCercanas.join(', ')}`);
+                    }
+                    return parts.join('\n') || '-';
+                };
+
                 const biaBody = criticalBiaProcesses.map(p => [
-                    p.sede_nombre.replace('Colmédica ', ''),
-                    p.estado_sede === 'Afectación Directa' ? 'Directa' : 'Cercana',
-                    p.compania,
                     `${p.proceso} — ${p.subproceso}`,
+                    p.companias.join(', ') || '-',
+                    formatSedesRiesgo(p),
                     normalizeCriticidad(p.criticidad),
                     p.rto,
                     p.mtpd
@@ -436,22 +444,21 @@ export const generatePDFReport = (allSedes, affectedSedes, nearbySedes, eventDet
 
                 autoTable(doc, {
                     startY: currentY,
-                    head: [['Sede', 'Zona', 'Compañía', 'Proceso / Subproceso', 'Criticidad', 'RTO', 'MTPD']],
+                    head: [['Proceso / Subproceso', 'Compañía(s)', 'Sedes en Riesgo', 'Criticidad', 'RTO', 'MTPD']],
                     body: biaBody,
                     theme: 'grid',
                     headStyles: { fillColor: [30, 58, 138], textColor: 255, fontStyle: 'bold' },
-                    styles: { fontSize: 7, cellPadding: 1.8, overflow: 'linebreak' },
+                    styles: { fontSize: 7, cellPadding: 2, overflow: 'linebreak', valign: 'middle' },
                     columnStyles: {
-                        0: { fontStyle: 'bold', width: 26 },
-                        1: { width: 15, halign: 'center' },
-                        2: { width: 20, halign: 'center' },
-                        3: { width: 64 },
-                        4: { width: 20, halign: 'center', fontStyle: 'bold' },
-                        5: { width: 18, halign: 'center', fontStyle: 'bold' },
-                        6: { width: 19, halign: 'center' }
+                        0: { fontStyle: 'bold', width: 52 },
+                        1: { width: 24, halign: 'center' },
+                        2: { width: 54 },
+                        3: { width: 18, halign: 'center', fontStyle: 'bold' },
+                        4: { width: 17, halign: 'center', fontStyle: 'bold' },
+                        5: { width: 17, halign: 'center' }
                     },
                     didParseCell: (data) => {
-                        if (data.section === 'body' && data.column.index === 4) {
+                        if (data.section === 'body' && data.column.index === 3) {
                             const cat = normalizeCriticidad(data.cell.raw);
                             if (cat === 'Crítico') {
                                 data.cell.styles.textColor = [153, 27, 27];
@@ -467,14 +474,6 @@ export const generatePDFReport = (allSedes, affectedSedes, nearbySedes, eventDet
                                 data.cell.styles.fillColor = [220, 252, 231];
                             }
                         }
-                        if (data.section === 'body' && data.column.index === 1) {
-                            if (data.cell.raw === 'Directa') {
-                                data.cell.styles.textColor = [185, 28, 28];
-                                data.cell.styles.fontStyle = 'bold';
-                            } else {
-                                data.cell.styles.textColor = [180, 83, 9];
-                            }
-                        }
                     },
                     didDrawPage: (data) => {
                         currentY = data.cursor.y + 10;
@@ -485,7 +484,7 @@ export const generatePDFReport = (allSedes, affectedSedes, nearbySedes, eventDet
             } else {
                 doc.setFontSize(8.5);
                 doc.setTextColor(22, 101, 52);
-                doc.text("No se identificaron procesos con categoría Crítico o Esencial en las sedes impactadas.", 14, currentY + 2);
+                doc.text("No se identificaron subprocesos con categoría Crítico o Esencial en las sedes impactadas.", 14, currentY + 2);
                 currentY += 12;
             }
 

@@ -248,6 +248,84 @@ export const getImpactedProcesses = (affectedSedes = [], nearbySedes = []) => {
 };
 
 /**
+ * Agrupa los subprocesos impactados por (Proceso + Subproceso) para reportes ejecutivos sin repeticiones,
+ * consolidando compañías y sedes en riesgo (Directa vs. Cercana) y conservando la criticidad y RTO más estrictos.
+ */
+export const groupImpactedProcesses = (impactedProcesses = []) => {
+    const map = new Map();
+
+    (impactedProcesses || []).forEach((p) => {
+        const key = `${normalizeText(p.proceso)}||${normalizeText(p.subproceso)}`;
+        const cleanSede = String(p.sede_nombre || '').replace(/^Colmédica\s+/i, '').trim() || p.sede_nombre || '-';
+        const crit = normalizeCriticidad(p.criticidad);
+        const rtoHours = p.rto_horas ?? parseRtoToHours(p.rto);
+        const mtpdHours = parseRtoToHours(p.mtpd);
+        const isDirect = p.estado_sede === 'Afectación Directa';
+
+        if (!map.has(key)) {
+            map.set(key, {
+                key,
+                proceso: p.proceso || '-',
+                subproceso: p.subproceso || '-',
+                companiasSet: new Set(p.compania ? [p.compania] : []),
+                sedesDirectasSet: new Set(isDirect ? [cleanSede] : []),
+                sedesCercanasSet: new Set(!isDirect ? [cleanSede] : []),
+                criticidad: crit,
+                rto: p.rto || '-',
+                rto_horas: rtoHours,
+                mtpd: p.mtpd || '-',
+                mtpd_horas: mtpdHours,
+            });
+            return;
+        }
+
+        const item = map.get(key);
+        if (p.compania) item.companiasSet.add(p.compania);
+        if (isDirect) {
+            item.sedesDirectasSet.add(cleanSede);
+            item.sedesCercanasSet.delete(cleanSede);
+        } else if (!item.sedesDirectasSet.has(cleanSede)) {
+            item.sedesCercanasSet.add(cleanSede);
+        }
+
+        if (getCriticidadRank(crit) < getCriticidadRank(item.criticidad)) {
+            item.criticidad = crit;
+        }
+        if (rtoHours < item.rto_horas) {
+            item.rto_horas = rtoHours;
+            item.rto = p.rto || item.rto;
+        }
+        if (mtpdHours < item.mtpd_horas) {
+            item.mtpd_horas = mtpdHours;
+            item.mtpd = p.mtpd || item.mtpd;
+        }
+    });
+
+    return Array.from(map.values())
+        .map((item) => ({
+            key: item.key,
+            proceso: item.proceso,
+            subproceso: item.subproceso,
+            companias: Array.from(item.companiasSet).sort((a, b) => a.localeCompare(b)),
+            sedesDirectas: Array.from(item.sedesDirectasSet).sort((a, b) => a.localeCompare(b)),
+            sedesCercanas: Array.from(item.sedesCercanasSet).sort((a, b) => a.localeCompare(b)),
+            criticidad: item.criticidad,
+            rto: item.rto,
+            rto_horas: item.rto_horas,
+            mtpd: item.mtpd,
+        }))
+        .sort((a, b) => {
+            const critDiff = getCriticidadRank(a.criticidad) - getCriticidadRank(b.criticidad);
+            if (critDiff !== 0) return critDiff;
+            const aDirect = a.sedesDirectas.length > 0 ? 0 : 1;
+            const bDirect = b.sedesDirectas.length > 0 ? 0 : 1;
+            if (aDirect !== bDirect) return aDirect - bDirect;
+            if (a.rto_horas !== b.rto_horas) return a.rto_horas - b.rto_horas;
+            return `${a.proceso} ${a.subproceso}`.localeCompare(`${b.proceso} ${b.subproceso}`);
+        });
+};
+
+/**
  * Extrae los procesos asociados a ubicaciones externas / terceros (referencia BIA)
  * o sin sede física mapeada.
  */
