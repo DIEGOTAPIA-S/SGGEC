@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import * as turf from '@turf/turf';
 import { normalIcon, dangerIcon, warningIcon } from '../utils/mapIcons';
+import { getMinRtoLabel, normalizeCriticidad } from '../utils/biaUtils';
 import MapDrawControl from './MapDrawControl';
 import SearchControl from './SearchControl';
 
@@ -27,7 +28,7 @@ const MapController = ({ focusLocation }) => {
     return null;
 };
 
-// Guarda la posición y zoom del mapa en localStorage al moverse
+// Guarda la posición y zoom del mapa en sessionStorage al moverse
 // Al recargar, el mapa vuelve al último lugar visto por el usuario
 const MapPositionSaver = () => {
     const map = useMap();
@@ -49,33 +50,49 @@ const MapPositionSaver = () => {
 };
 
 const MapComponent = ({ sedes, onAnalysisUpdate, children, focusLocation, bufferRadiusKm = 2, externalZoneTrigger = null }) => {
-    const [analyzedSedes, setAnalyzedSedes] = useState([]);
     const [drawnZones, setDrawnZones] = useState([]);
-    const [externalZones, setExternalZones] = useState([]);
-    const [programmaticPolygons, setProgrammaticPolygons] = useState([]);
+    const [dismissedTriggerTs, setDismissedTriggerTs] = useState(null);
     const [selectedDistanceLine, setSelectedDistanceLine] = useState(null);
     const [distanceCardCollapsed, setDistanceCardCollapsed] = useState(false);
 
-    const allActiveZones = [...drawnZones, ...externalZones];
+    const externalZones = useMemo(() => {
+        if (!externalZoneTrigger || externalZoneTrigger.type === 'clear') return [];
+        if (dismissedTriggerTs && externalZoneTrigger.timestamp === dismissedTriggerTs) return [];
+        return Array.isArray(externalZoneTrigger.zones) ? externalZoneTrigger.zones : [];
+    }, [externalZoneTrigger, dismissedTriggerTs]);
+
+    const programmaticPolygons = useMemo(() => {
+        return externalZones
+            .filter(z => z?.geometry?.type === 'Polygon')
+            .map(z => ({
+                coords: z.geometry.coordinates[0].map(c => [c[1], c[0]]),
+                color: z.properties?.color || '#dc2626'
+            }));
+    }, [externalZones]);
+
+    const allActiveZones = useMemo(
+        () => [...drawnZones, ...externalZones],
+        [drawnZones, externalZones]
+    );
 
     // Recibe la lista exacta de zonas actualmente vivas en Leaflet Draw
     const handleDrawnZonesChange = (activeDrawnGeoJsons) => {
         setDrawnZones(activeDrawnGeoJsons);
-        // Si el usuario borró todas las figuras del mapa, también limpiamos cualquier polígono externo (ej. sismo o escenario importado)
-        if (activeDrawnGeoJsons.length === 0 && externalZones.length > 0) {
-            setExternalZones([]);
-            setProgrammaticPolygons([]);
-            analyzeImpact([], sedes, bufferRadiusKm);
-        } else {
-            analyzeImpact([...activeDrawnGeoJsons, ...externalZones], sedes, bufferRadiusKm);
+        // Si el usuario borró todas las figuras del mapa, también limpiamos cualquier polígono externo (ej. sismo)
+        if (activeDrawnGeoJsons.length === 0 && externalZones.length > 0 && externalZoneTrigger?.timestamp) {
+            setDismissedTriggerTs(externalZoneTrigger.timestamp);
+            setSelectedDistanceLine(null);
         }
     };
 
-    const analyzeImpact = (currentZones, currentSedes, radiusKm = bufferRadiusKm) => {
-        if (!currentZones.length || !currentSedes) {
-            setAnalyzedSedes(currentSedes ? currentSedes.map(s => ({ ...s, status: 'normal' })) : []);
-            onAnalysisUpdate && onAnalysisUpdate([], [], []);
-            return;
+    const impactResult = useMemo(() => {
+        const currentSedes = sedes || [];
+        if (!allActiveZones.length || !currentSedes.length) {
+            return {
+                analyzedSedes: currentSedes.map(s => ({ ...s, status: 'normal' })),
+                affected: [],
+                nearby: [],
+            };
         }
 
         const affected = [];
@@ -85,9 +102,8 @@ const MapComponent = ({ sedes, onAnalysisUpdate, children, focusLocation, buffer
             const point = turf.point([sede.longitud, sede.latitud]);
             let status = 'normal';
 
-            const isInside = currentZones.some(zone => {
-                // Ensure we have a polygon
-                if (zone.geometry.type !== 'Polygon') return false;
+            const isInside = allActiveZones.some(zone => {
+                if (zone.geometry?.type !== 'Polygon') return false;
                 return turf.booleanPointInPolygon(point, zone);
             });
 
@@ -95,10 +111,9 @@ const MapComponent = ({ sedes, onAnalysisUpdate, children, focusLocation, buffer
                 status = 'affected';
                 affected.push(sede);
             } else {
-                // Configurable buffer check (0.5km, 1km, 2km, 5km, 10km)
-                const isNearby = currentZones.some(zone => {
-                    if (zone.geometry.type !== 'Polygon') return false;
-                    const buffered = turf.buffer(zone, radiusKm, { units: 'kilometers' });
+                const isNearby = allActiveZones.some(zone => {
+                    if (zone.geometry?.type !== 'Polygon') return false;
+                    const buffered = turf.buffer(zone, bufferRadiusKm, { units: 'kilometers' });
                     return turf.booleanPointInPolygon(point, buffered);
                 });
 
@@ -110,46 +125,21 @@ const MapComponent = ({ sedes, onAnalysisUpdate, children, focusLocation, buffer
             return { ...sede, status };
         });
 
-        setAnalyzedSedes(updatedSedes);
-        onAnalysisUpdate && onAnalysisUpdate(affected, nearby, currentZones);
-    };
+        return { analyzedSedes: updatedSedes, affected, nearby };
+    }, [allActiveZones, sedes, bufferRadiusKm]);
+
+    const analyzedSedes = impactResult.analyzedSedes;
 
     useEffect(() => {
-        if (sedes && sedes.length > 0) {
-            analyzeImpact(allActiveZones, sedes, bufferRadiusKm);
+        if (onAnalysisUpdate) {
+            onAnalysisUpdate(impactResult.affected, impactResult.nearby, allActiveZones);
         }
-    }, [sedes, bufferRadiusKm]);
-
-    // Soporte para inyectar zonas automáticas (ej. Círculo de impacto por Sismo o Importación de Escenario .json)
-    useEffect(() => {
-        if (!externalZoneTrigger) return;
-        if (externalZoneTrigger.type === 'clear') {
-            setDrawnZones([]);
-            setExternalZones([]);
-            setProgrammaticPolygons([]);
-            analyzeImpact([], sedes, bufferRadiusKm);
-            return;
-        }
-        if (externalZoneTrigger.zones && Array.isArray(externalZoneTrigger.zones)) {
-            const newExtZones = externalZoneTrigger.zones;
-            setExternalZones(newExtZones);
-            const polyCoordsList = newExtZones
-                .filter(z => z?.geometry?.type === 'Polygon')
-                .map(z => ({
-                    coords: z.geometry.coordinates[0].map(c => [c[1], c[0]]),
-                    color: z.properties?.color || '#dc2626'
-                }));
-            setProgrammaticPolygons(polyCoordsList);
-            analyzeImpact([...drawnZones, ...newExtZones], sedes, bufferRadiusKm);
-        }
-    }, [externalZoneTrigger]);
+    }, [impactResult, allActiveZones, onAnalysisUpdate]);
 
     // Calcular distancias desde la zona marcada hacia las sedes más próximas para mostrarlas en la tarjeta flotante limpia
-    // (sin saturar el mapa con líneas ni etiquetas automáticas; solo se dibuja una línea si el usuario selecciona una sede de la tarjeta)
     const distanceSummaryList = useMemo(() => {
-        if (!allActiveZones.length || !sedes || !sedes.length) return [];
+        if (!allActiveZones.length || !analyzedSedes.length) return [];
 
-        const currentSedes = analyzedSedes.length > 0 ? analyzedSedes : sedes;
         const bestBySede = new Map();
 
         allActiveZones.forEach((zone) => {
@@ -157,7 +147,7 @@ const MapComponent = ({ sedes, onAnalysisUpdate, children, focusLocation, buffer
             const centerPt = turf.centroid(zone);
             const [cLon, cLat] = centerPt.geometry.coordinates;
 
-            currentSedes.forEach((s) => {
+            analyzedSedes.forEach((s) => {
                 const dKm = turf.distance(centerPt, turf.point([s.longitud, s.latitud]), { units: 'kilometers' });
                 const prev = bestBySede.get(s.id);
                 if (!prev || dKm < prev.dKm) {
@@ -178,15 +168,10 @@ const MapComponent = ({ sedes, onAnalysisUpdate, children, focusLocation, buffer
         if (impacted.length > 0) {
             return impacted.slice(0, 6);
         }
-        // Si ninguna sede cayó dentro del radio, mostrar las 3 más cercanas de esa ciudad (<= 30 km)
         return allRanked.filter(s => s.dKm <= 30).slice(0, 3);
-    }, [allActiveZones, analyzedSedes, sedes, bufferRadiusKm]);
+    }, [allActiveZones, analyzedSedes]);
 
-    useEffect(() => {
-        if (allActiveZones.length === 0) {
-            setSelectedDistanceLine(null);
-        }
-    }, [allActiveZones.length]);
+    const activeDistanceLine = allActiveZones.length > 0 ? selectedDistanceLine : null;
 
     // Restaurar la última posición guardada en sessionStorage (o inicio por defecto: Bogotá)
     const savedLat = parseFloat(sessionStorage.getItem('map_lat')) || 4.6097;
@@ -217,18 +202,18 @@ const MapComponent = ({ sedes, onAnalysisUpdate, children, focusLocation, buffer
                 ))}
 
                 {/* Solo se dibuja la línea punteada hacia una sede si el usuario hace clic sobre ella en la tarjeta flotante */}
-                {selectedDistanceLine && (
+                {activeDistanceLine && (
                     <Polyline
-                        positions={[selectedDistanceLine.fromCoords, selectedDistanceLine.toCoords]}
+                        positions={[activeDistanceLine.fromCoords, activeDistanceLine.toCoords]}
                         pathOptions={{
-                            color: selectedDistanceLine.color,
+                            color: activeDistanceLine.color,
                             weight: 2.5,
                             dashArray: '6, 6',
                             opacity: 0.9
                         }}
                     >
                         <Tooltip permanent direction="center" className="distance-line-tooltip">
-                            📏 {selectedDistanceLine.distLabel} a {selectedDistanceLine.nombre.replace('Colmédica ', '')}
+                            📏 {activeDistanceLine.distLabel} a {activeDistanceLine.nombre.replace('Colmédica ', '')}
                         </Tooltip>
                     </Polyline>
                 )}
@@ -241,20 +226,41 @@ const MapComponent = ({ sedes, onAnalysisUpdate, children, focusLocation, buffer
                         icon={sede.status === 'affected' ? dangerIcon : (sede.status === 'nearby' ? warningIcon : normalIcon)}
                     >
                         <Popup>
-                            <div style={{ minWidth: '200px' }}>
-                                <h3 style={{ margin: '0 0 5px 0', color: '#0f172a' }}>{sede.nombre}</h3>
-                                <p style={{ margin: '0', fontSize: '0.9em', color: '#64748b' }}>{sede.direccion}</p>
+                            <div style={{ minWidth: '220px' }}>
+                                <h3 style={{ margin: '0 0 5px 0', color: '#0f172a', fontSize: '0.95rem' }}>{sede.nombre}</h3>
+                                <p style={{ margin: '0', fontSize: '0.85em', color: '#64748b' }}>{sede.direccion}</p>
                                 <span style={{
                                     display: 'inline-block',
                                     padding: '2px 6px',
                                     borderRadius: '4px',
-                                    fontSize: '0.8rem',
-                                    marginTop: '5px',
+                                    fontSize: '0.78rem',
+                                    marginTop: '6px',
                                     color: 'white',
                                     background: sede.status === 'affected' ? '#ef4444' : (sede.status === 'nearby' ? '#f59e0b' : '#3b82f6')
                                 }}>
                                     {sede.status === 'affected' ? '⚠️ Afectada' : (sede.status === 'nearby' ? `⚠️ Cercana (< ${bufferRadiusKm < 1 ? `${bufferRadiusKm * 1000}m` : `${bufferRadiusKm}km`})` : '✅ Operativa')}
                                 </span>
+                                {Array.isArray(sede.procesos) && sede.procesos.length > 0 && (() => {
+                                    const crit = sede.procesos.filter(p => normalizeCriticidad(p.criticidad) === 'Crítico').length;
+                                    const es = sede.procesos.filter(p => normalizeCriticidad(p.criticidad) === 'Esencial').length;
+                                    const imp = sede.procesos.filter(p => normalizeCriticidad(p.criticidad) === 'Importante').length;
+                                    const apo = sede.procesos.filter(p => normalizeCriticidad(p.criticidad) === 'De Apoyo').length;
+                                    const critRto = getMinRtoLabel(sede.procesos);
+                                    return (
+                                        <div style={{ marginTop: '8px', paddingTop: '7px', borderTop: '1px solid #e2e8f0', fontSize: '0.76rem', color: '#334155' }}>
+                                            <div style={{ fontWeight: 700, marginBottom: '4px', color: '#0f172a' }}>
+                                                ⚙️ Procesos: {sede.procesos.length}
+                                                {critRto !== 'N/A' && <span style={{ fontWeight: 600, color: '#dc2626', marginLeft: '6px' }}>• RTO Crítico: {critRto}</span>}
+                                            </div>
+                                            <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                                                <span style={{ background: '#fee2e2', color: '#991b1b', padding: '1px 5px', borderRadius: '4px', fontWeight: 700, fontSize: '0.7rem' }}>Crítico: {crit}</span>
+                                                {es > 0 && <span style={{ background: '#ffedd5', color: '#9a3412', padding: '1px 5px', borderRadius: '4px', fontWeight: 700, fontSize: '0.7rem' }}>Esencial: {es}</span>}
+                                                {imp > 0 && <span style={{ background: '#fef9c3', color: '#854d0e', padding: '1px 5px', borderRadius: '4px', fontWeight: 700, fontSize: '0.7rem' }}>Importante: {imp}</span>}
+                                                {apo > 0 && <span style={{ background: '#dcfce7', color: '#166534', padding: '1px 5px', borderRadius: '4px', fontWeight: 700, fontSize: '0.7rem' }}>De Apoyo: {apo}</span>}
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
                             </div>
                         </Popup>
                     </Marker>
@@ -304,7 +310,7 @@ const MapComponent = ({ sedes, onAnalysisUpdate, children, focusLocation, buffer
                                 Toque una sede para trazar/ocultar su línea en el mapa:
                             </div>
                             {distanceSummaryList.map((item) => {
-                                const isSelected = selectedDistanceLine?.id === item.id;
+                                const isSelected = activeDistanceLine?.id === item.id;
                                 const badgeColor = item.status === 'affected' ? '#ef4444' : (item.status === 'nearby' ? '#f59e0b' : '#3b82f6');
                                 return (
                                     <div

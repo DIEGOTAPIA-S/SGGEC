@@ -6,10 +6,10 @@ import React from 'react';
  */
 const SidebarDock = ({ activeTab, onTabChange }) => {
     const tabs = [
-        { id: 'search', icon: '🔍', label: 'Búsqueda' },
+        { id: 'data', icon: '💾', label: 'Datos y Carga' },
         { id: 'layers', icon: '🗺️', label: 'Capas' },
+        { id: 'search', icon: '🔍', label: 'Búsqueda' },
         { id: 'metrics', icon: '📊', label: 'Métricas' },
-        { id: 'data', icon: '💾', label: 'Datos' },
         { id: 'settings', icon: '📰', label: 'Noticias y Ayuda' },
     ];
 

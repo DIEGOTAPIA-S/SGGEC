@@ -4,7 +4,16 @@ import { downloadColaboradoresCSV } from '../utils/exportUtils';
 /**
  * Banner de alerta de riesgo que aparece cuando hay sedes o colaboradores afectados.
  */
-const RiskAlertBanner = ({ affectedSedes, nearbySedes, affectedColaboradores, zones = [], bufferRadiusKm = 2, onGenerateReport }) => {
+const RiskAlertBanner = ({
+    affectedSedes,
+    nearbySedes,
+    affectedColaboradores,
+    zones = [],
+    bufferRadiusKm = 2,
+    impactedProcessesCount = 0,
+    onGenerateReport,
+    onExportExcel
+}) => {
     const hasSedeImpact = affectedSedes.length > 0 || nearbySedes.length > 0 || affectedColaboradores.length > 0;
     const hasZones = zones && zones.length > 0;
     const radiusLabel = bufferRadiusKm < 1 ? `${bufferRadiusKm * 1000}m` : `${bufferRadiusKm}km`;
@@ -28,14 +37,24 @@ const RiskAlertBanner = ({ affectedSedes, nearbySedes, affectedColaboradores, zo
                         </div>
                     </div>
                 </div>
-                {onGenerateReport && (
-                    <button
-                        onClick={onGenerateReport}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl cursor-pointer font-bold text-sm flex items-center gap-2 transition-all shadow-md"
-                    >
-                        📥 Generar Informe PDF
-                    </button>
-                )}
+                <div className="flex items-center gap-3 flex-wrap">
+                    {onExportExcel && (
+                        <button
+                            onClick={onExportExcel}
+                            className="bg-green-800 hover:bg-green-900 text-white px-4 py-2.5 rounded-xl cursor-pointer font-bold text-sm flex items-center gap-2 transition-all shadow-md"
+                        >
+                            📊 Excel (.xlsx)
+                        </button>
+                    )}
+                    {onGenerateReport && (
+                        <button
+                            onClick={onGenerateReport}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl cursor-pointer font-bold text-sm flex items-center gap-2 transition-all shadow-md"
+                        >
+                            📥 Generar Informe PDF
+                        </button>
+                    )}
+                </div>
             </div>
         );
     }
@@ -59,6 +78,11 @@ const RiskAlertBanner = ({ affectedSedes, nearbySedes, affectedColaboradores, zo
                                 <span>⚠️</span> <strong>{nearbySedes.length}</strong> Sedes cercanas (&lt; {radiusLabel})
                             </div>
                         )}
+                        {impactedProcessesCount > 0 && (
+                            <div className="flex items-center gap-2 text-indigo-800">
+                                <span>⚙️</span> <strong>{impactedProcessesCount}</strong> Procesos en riesgo
+                            </div>
+                        )}
                         <div className="flex items-center gap-2">
                             <span className="text-red-500">👥</span> <strong>{affectedColaboradores.length}</strong> Colaboradores en zona afectada
                         </div>
@@ -66,13 +90,21 @@ const RiskAlertBanner = ({ affectedSedes, nearbySedes, affectedColaboradores, zo
                 </div>
             </div>
             
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5 flex-wrap">
                 {affectedColaboradores.length > 0 && (
                     <button
                         onClick={() => downloadColaboradoresCSV(affectedColaboradores)}
-                        className="bg-white hover:bg-red-50 border border-red-100 px-5 py-2.5 rounded-xl cursor-pointer text-red-700 font-bold text-sm flex items-center gap-2 transition-all shadow-sm hover:shadow-md"
+                        className="bg-white hover:bg-red-50 border border-red-100 px-4 py-2.5 rounded-xl cursor-pointer text-red-700 font-bold text-sm flex items-center gap-2 transition-all shadow-sm hover:shadow-md"
                     >
-                        📊 Descargar Listado de Colaboradores
+                        👥 CSV Personal
+                    </button>
+                )}
+                {onExportExcel && (
+                    <button
+                        onClick={onExportExcel}
+                        className="bg-green-800 hover:bg-green-900 text-white px-4 py-2.5 rounded-xl cursor-pointer font-bold text-sm flex items-center gap-2 transition-all shadow-md"
+                    >
+                        📊 Excel (.xlsx)
                     </button>
                 )}
                 {onGenerateReport && (

@@ -1,20 +1,14 @@
-import { createContext, useState, useEffect, useContext } from 'react';
+import { createContext, useState, useContext } from 'react';
 
 const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
-    const [user, setUser] = useState(null);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
+    const [user, setUser] = useState(() => {
         const savedUser = sessionStorage.getItem('user_name');
         const savedRole = sessionStorage.getItem('role');
-
-        if (savedUser) {
-            setUser({ name: savedUser, role: savedRole });
-        }
-        setLoading(false);
-    }, []);
+        return savedUser ? { name: savedUser, role: savedRole } : null;
+    });
+    const loading = false;
 
     const login = async (username) => {
         if (!username || username.trim() === '') {
@@ -44,4 +38,5 @@ export const AuthProvider = ({ children }) => {
     );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => useContext(AuthContext);

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Marker, Popup, useMap } from 'react-leaflet';
+import { Marker, Popup } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import L from 'leaflet';
 
@@ -36,8 +36,6 @@ const createClusterIcon = (cluster) => {
 };
 
 const ColaboradoresLayer = ({ visible, colaboradores }) => {
-    const map = useMap();
-
     if (!visible || !colaboradores || colaboradores.length === 0) return null;
 
     const validPoints = colaboradores.filter(c => c.latitud && c.longitud);
@@ -60,15 +58,14 @@ const ColaboradoresLayer = ({ visible, colaboradores }) => {
                     icon={colaboradorIcon}
                 >
                     <Popup>
-                        <div style={{ minWidth: '210px' }}>
+                        <div style={{ minWidth: '190px' }}>
                             <h3 style={{ margin: '0 0 4px 0', fontSize: '1rem', fontWeight: 'bold', color: '#1e293b' }}>
-                                Colaborador {colab.id} <span style={{ fontSize: '0.78rem', color: '#2563eb', fontWeight: 600 }}>(Fila Excel #{colab.fila_excel || (colab.id + 1)})</span>
+                                Colaborador {colab.id}
                             </h3>
                             <p style={{ margin: '4px 0 0 0', lineHeight: '1.45', fontSize: '0.83rem', color: '#475569' }}>
                                 <strong>Compañía:</strong> {colab.compania || 'Colmédica'}<br />
-                                <strong>Jerarquía / Gerencia:</strong> {colab.gerencia || 'N/A'}<br />
-                                <strong>Dirección:</strong> {colab.direccion || 'N/A'}<br />
-                                <strong>Ciudad detectada:</strong> {colab.ciudad || 'N/A'}
+                                <strong>Modalidad:</strong> {colab.modalidad || 'Presencial'}<br />
+                                <strong>Ciudad:</strong> {colab.ciudad || 'N/A'}
                             </p>
                             {colab.sede_asignada && (
                                 <div style={{ marginTop: '8px', padding: '4px 8px', background: '#dbeafe', color: '#1e40af', borderRadius: '4px', fontSize: '0.8rem', fontWeight: 600 }}>

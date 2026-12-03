@@ -1,6 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { CircleMarker, Popup } from 'react-leaflet';
 import axios from 'axios';
+import { calcDistanceKm } from '../utils/geoUtils';
+import { isSafeHttpUrl } from '../utils/securityUtils';
 
 /**
  * EarthquakeLayer — Capa de sismos en Colombia (USGS Earthquake API Oficial).
@@ -15,23 +17,17 @@ import axios from 'axios';
  */
 const EarthquakeLayer = ({ visible, onAlertsUpdate, onRealEarthquakeAlert, sedes = [] }) => {
     const [earthquakes, setEarthquakes] = useState([]);
-    const [loading, setLoading] = useState(false);
+    const onAlertsUpdateRef = useRef(onAlertsUpdate);
+    const onRealEarthquakeAlertRef = useRef(onRealEarthquakeAlert);
 
-    // Helper Haversine en km para calcular cercanía a las 30 sedes de Colmédica
-    const getDistanceKm = (lat1, lon1, lat2, lon2) => {
-        const R = 6371;
-        const dLat = (lat2 - lat1) * Math.PI / 180;
-        const dLon = (lon2 - lon1) * Math.PI / 180;
-        const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-            Math.sin(dLon / 2) * Math.sin(dLon / 2);
-        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    };
+    useEffect(() => {
+        onAlertsUpdateRef.current = onAlertsUpdate;
+        onRealEarthquakeAlertRef.current = onRealEarthquakeAlert;
+    }, [onAlertsUpdate, onRealEarthquakeAlert]);
 
     // Monitoreo SIEMPRE activo (independiente de visible)
     useEffect(() => {
         const fetchEarthquakes = async () => {
-            setLoading(true);
             try {
                 // Consultar sismos recientes en el cuadrante de Colombia (últimos 7 días para el mapa, y alerta automática para últimas 24h)
                 const startTime = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
@@ -54,7 +50,7 @@ const EarthquakeLayer = ({ visible, onAlertsUpdate, onRealEarthquakeAlert, sedes
                     let minDistKm = Infinity;
                     if (Array.isArray(sedes) && sedes.length > 0) {
                         sedes.forEach(s => {
-                            const d = getDistanceKm(lat, lon, parseFloat(s.latitud), parseFloat(s.longitud));
+                            const d = calcDistanceKm(lat, lon, parseFloat(s.latitud), parseFloat(s.longitud));
                             if (d < minDistKm) {
                                 minDistKm = d;
                                 closestSede = s;
@@ -62,6 +58,7 @@ const EarthquakeLayer = ({ visible, onAlertsUpdate, onRealEarthquakeAlert, sedes
                         });
                     }
 
+                    const rawUrl = q.properties.url || `https://earthquake.usgs.gov/earthquakes/eventpage/${q.id}`;
                     return {
                         id: q.id,
                         lat,
@@ -78,14 +75,14 @@ const EarthquakeLayer = ({ visible, onAlertsUpdate, onRealEarthquakeAlert, sedes
                         closestSedeDistKm: closestSede ? Math.round(minDistKm) : null,
                         isNearColmedicaCity: minDistKm <= 120,
                         status: q.properties.status || 'reviewed',
-                        url: q.properties.url || `https://earthquake.usgs.gov/earthquakes/eventpage/${q.id}`
+                        url: isSafeHttpUrl(rawUrl) ? rawUrl : `https://earthquake.usgs.gov/earthquakes/eventpage/${encodeURIComponent(q.id)}`
                     };
                 });
 
                 setEarthquakes(colQuakes);
 
                 // Notificar al Dashboard para el contador en la Sidebar
-                if (onAlertsUpdate) {
+                if (onAlertsUpdateRef.current) {
                     const alerts = colQuakes.map(q => ({
                         mag: q.mag,
                         place: q.place,
@@ -98,23 +95,19 @@ const EarthquakeLayer = ({ visible, onAlertsUpdate, onRealEarthquakeAlert, sedes
                         isNearColmedicaCity: q.isNearColmedicaCity,
                         coordinates: [q.lat, q.lon, q.depth]
                     }));
-                    onAlertsUpdate(alerts);
+                    onAlertsUpdateRef.current(alerts);
                 }
 
-                // Alerta Automática en Tiempo Real (Sin necesidad de tener activa la capa):
-                // Busca el sismo más reciente en Colombia (priorizando últimas 24h o cercanía a sedes Colmédica)
-                // que no haya sido descartado ya por el analista en esta sesión.
-                if (onRealEarthquakeAlert && colQuakes.length > 0) {
+                // Alerta Automática en Tiempo Real
+                if (onRealEarthquakeAlertRef.current && colQuakes.length > 0) {
                     const seenIdsRaw = sessionStorage.getItem('sgcn_seen_quakes');
                     const seenIds = seenIdsRaw ? JSON.parse(seenIdsRaw) : [];
 
-                    // Prioridad 1: Sismo en las últimas 24h en Colombia (cualquier magnitud), priorizando los más cercanos a sedes Colmédica
-                    // Prioridad 2: Si no hubo en las últimas 24h, el último sismo registrado cerca de una ciudad con sede Colmédica (<= 120 km)
                     const candidateQuake = colQuakes.find(q => q.isLast24h && !seenIds.includes(q.id))
                         || colQuakes.find(q => q.isNearColmedicaCity && !seenIds.includes(q.id));
 
                     if (candidateQuake) {
-                        onRealEarthquakeAlert({
+                        onRealEarthquakeAlertRef.current({
                             id: candidateQuake.id,
                             mag: candidateQuake.mag,
                             place: candidateQuake.place,
@@ -131,8 +124,6 @@ const EarthquakeLayer = ({ visible, onAlertsUpdate, onRealEarthquakeAlert, sedes
                 }
             } catch (error) {
                 console.error("Error fetching USGS earthquake data:", error);
-            } finally {
-                setLoading(false);
             }
         };
 

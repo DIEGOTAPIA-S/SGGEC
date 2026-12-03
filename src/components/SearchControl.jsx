@@ -39,9 +39,15 @@ const SearchControl = () => {
                     map.removeLayer(searchMarkerRef.current);
                 }
 
-                // Add new generic blue marker
+                // Add new generic blue marker con popup construido vía DOM (protección XSS)
                 const newMarker = L.marker(latLng).addTo(map);
-                newMarker.bindPopup(`<b>${query}</b><br/>${display_name}`).openPopup();
+                const popupEl = document.createElement('div');
+                const titleEl = document.createElement('b');
+                titleEl.textContent = query;
+                popupEl.appendChild(titleEl);
+                popupEl.appendChild(document.createElement('br'));
+                popupEl.appendChild(document.createTextNode(display_name || ''));
+                newMarker.bindPopup(popupEl).openPopup();
 
                 searchMarkerRef.current = newMarker;
 

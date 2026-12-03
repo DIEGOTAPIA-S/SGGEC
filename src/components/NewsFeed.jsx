@@ -1,26 +1,25 @@
 import { useState, useEffect } from 'react';
+import { isSafeHttpUrl } from '../utils/securityUtils';
 
-const NewsFeed = ({ isOpen, onClose, onCrisisDetected }) => {
+const TOPICS = {
+    emergencia: { label: '🚨 Emergencia', query: 'Bogotá (emergencia OR evacuación OR explosión OR "fuga de gas" OR incendio OR colapso)' },
+    crisis: { label: '🤝 Factores Sociales', query: 'Colombia (protesta OR paro OR vandalismo OR violencia OR huelga OR disturbios OR "orden público" OR atentado OR "conflicto social")' },
+    desacres: { label: '🌍 Factores Físicos/Ambientales', query: 'Colombia (sismo OR terremoto OR inundación OR derrumbe OR deslizamiento OR vendaval OR erupción OR sequía OR "ola de calor")' },
+    servicios: { label: '🔌 Servicios Públicos', query: 'Colombia ("corte de agua" OR apagón OR "corte de luz" OR racionamiento OR "falla eléctrica" OR acueducto OR alcantarillado OR "gas domiciliario" OR "servicios públicos" OR EPM OR Codensa OR "Gas Natural Fenosa" OR "Gases del Caribe" OR "Aguas de Bogotá" OR EAAB OR Emcali OR "interrupción del servicio")' },
+    continuidad: { label: '💻 Noticias IT', query: 'Colombia (ciberataque OR hackeo OR ransomware OR "falla de sistema" OR "caída de red" OR "brecha de seguridad" OR "ataque informático" OR phishing OR malware OR "interrupción tecnológica")' },
+    movilidad: { label: '🚦 Movilidad', query: 'Bogotá (movilidad OR "cierre via" OR accidente OR transmilenio OR bloqueo)' }
+};
+
+const NewsFeed = ({ isOpen, onClose }) => {
     const [news, setNews] = useState([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(false);
     const [activeTab, setActiveTab] = useState('emergencia');
     const [isExpanded, setIsExpanded] = useState(false);
 
-
-    const topics = {
-        emergencia: { label: '🚨 Emergencia', query: 'Bogotá (emergencia OR evacuación OR explosión OR "fuga de gas" OR incendio OR colapso)' },
-        crisis: { label: '🤝 Factores Sociales', query: 'Colombia (protesta OR paro OR vandalismo OR violencia OR huelga OR disturbios OR "orden público" OR atentado OR "conflicto social")' },
-        desacres: { label: '🌍 Factores Físicos/Ambientales', query: 'Colombia (sismo OR terremoto OR inundación OR derrumbe OR deslizamiento OR vendaval OR erupción OR sequía OR "ola de calor")' },
-        servicios: { label: '🔌 Servicios Públicos', query: 'Colombia ("corte de agua" OR apagón OR "corte de luz" OR racionamiento OR "falla eléctrica" OR acueducto OR alcantarillado OR "gas domiciliario" OR "servicios públicos" OR EPM OR Codensa OR "Gas Natural Fenosa" OR "Gases del Caribe" OR "Aguas de Bogotá" OR EAAB OR Emcali OR "interrupción del servicio")' },
-        continuidad: { label: '💻 Noticias IT', query: 'Colombia (ciberataque OR hackeo OR ransomware OR "falla de sistema" OR "caída de red" OR "brecha de seguridad" OR "ataque informático" OR phishing OR malware OR "interrupción tecnológica")' },
-        movilidad: { label: '🚦 Movilidad', query: 'Bogotá (movilidad OR "cierre via" OR accidente OR transmilenio OR bloqueo)' }
-    };
-
-
     useEffect(() => {
         if (isOpen) {
-            fetchNews(topics[activeTab].query);
+            fetchNews(TOPICS[activeTab].query);
         }
     }, [isOpen, activeTab]);
 
@@ -167,7 +166,7 @@ const NewsFeed = ({ isOpen, onClose, onCrisisDetected }) => {
 
             {/* Tabs */}
             <div style={{ display: 'flex', borderBottom: '1px solid #e2e8f0' }}>
-                {Object.entries(topics).map(([key, { label }]) => (
+                {Object.entries(TOPICS).map(([key, { label }]) => (
                     <button
                         key={key}
                         onClick={() => setActiveTab(key)}
@@ -201,12 +200,12 @@ const NewsFeed = ({ isOpen, onClose, onCrisisDetected }) => {
                         </p>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '16px' }}>
                             <a
-                                href={`https://news.google.com/search?q=${encodeURIComponent(topics[activeTab].query)}&hl=es-419&gl=CO&ceid=CO%3Aes-419`}
+                                href={`https://news.google.com/search?q=${encodeURIComponent(TOPICS[activeTab].query)}&hl=es-419&gl=CO&ceid=CO%3Aes-419`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 style={{ background: '#2563eb', color: 'white', textDecoration: 'none', padding: '11px 16px', borderRadius: '8px', fontWeight: 700, fontSize: '0.85rem', display: 'block' }}
                             >
-                                📰 Abrir Google News: {topics[activeTab].label} ↗
+                                📰 Abrir Google News: {TOPICS[activeTab].label} ↗
                             </a>
                             <a
                                 href="https://www.sgc.gov.co/sismos"
@@ -218,7 +217,7 @@ const NewsFeed = ({ isOpen, onClose, onCrisisDetected }) => {
                             </a>
                         </div>
                         <button
-                            onClick={() => fetchNews(topics[activeTab].query)}
+                            onClick={() => fetchNews(TOPICS[activeTab].query)}
                             style={{ background: 'white', color: '#475569', border: '1px solid #cbd5e1', padding: '8px 20px', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '0.8rem' }}
                         >
                             🔄 Actualizar titulares
@@ -226,9 +225,10 @@ const NewsFeed = ({ isOpen, onClose, onCrisisDetected }) => {
                     </div>
                 ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
-                        {news.map((item, index) => (
-                            <div key={index} style={{ background: 'white', padding: '15px', borderRadius: '8px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', borderLeft: '4px solid #3b82f6' }}>
-                                <a href={item.link} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none', color: 'inherit' }}>
+                        {news.map((item, index) => {
+                            const safeLink = isSafeHttpUrl(item.link) ? item.link : null;
+                            const content = (
+                                <>
                                     <h4 style={{ margin: '0 0 8px 0', color: '#1e293b', fontSize: '1rem', lineHeight: '1.4' }}>{item.title}</h4>
                                     {item.summary && (
                                         <p style={{ fontSize: '0.85rem', color: '#475569', margin: '0 0 10px 0', lineHeight: '1.5', display: '-webkit-box', WebkitLineClamp: isExpanded ? 4 : 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
@@ -239,9 +239,18 @@ const NewsFeed = ({ isOpen, onClose, onCrisisDetected }) => {
                                         <span style={{ fontWeight: '500', color: '#475569' }}>{item.source}</span>
                                         <span>{getRelativeTime(item.published)}</span>
                                     </div>
-                                </a>
-                            </div>
-                        ))}
+                                </>
+                            );
+                            return (
+                                <div key={index} style={{ background: 'white', padding: '15px', borderRadius: '8px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', borderLeft: '4px solid #3b82f6' }}>
+                                    {safeLink ? (
+                                        <a href={safeLink} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none', color: 'inherit' }}>
+                                            {content}
+                                        </a>
+                                    ) : content}
+                                </div>
+                            );
+                        })}
                         {news.length === 0 && (
                             <div style={{ textAlign: 'center', padding: '20px', color: '#94a3b8' }}>
                                 No se encontraron noticias recientes para este tema.

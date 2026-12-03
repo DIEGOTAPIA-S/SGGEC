@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import * as turf from '@turf/turf';
 import { useAuth } from '../context/AuthContext';
 import MapComponent from '../components/MapComponent';
@@ -26,13 +26,28 @@ import useAnalysis from '../hooks/useAnalysis';
 import useReporting from '../hooks/useReporting';
 
 import { createEvento } from '../services/eventoService';
+import { fetchInfrastructureNearPoint } from '../services/infrastructureService';
 import useIdleTimer from '../hooks/useIdleTimer';
 import sedesData from '../data/sedes.json';
+import { attachProcessesToSedes, getImpactedProcesses } from '../utils/biaUtils';
+import { downloadImpactExcelWorkbook } from '../utils/exportUtils';
 
 const MapDashboard = () => {
     const { user, logout } = useAuth();
-    const [sedes, setSedes] = useState([]);
-    const [filteredSedes, setFilteredSedes] = useState([]);
+    // Por seguridad de la información, los procesos NO vienen precargados en el código;
+    // se cargan únicamente desde un archivo Excel local en memoria de sesión (sessionStorage).
+    const [procesos, setProcesos] = useState(() => {
+        try {
+            const cached = sessionStorage.getItem('sgcn_procesos_bia');
+            return cached ? JSON.parse(cached) : [];
+        } catch {
+            return [];
+        }
+    });
+
+    const enrichedSedes = useMemo(() => attachProcessesToSedes(sedesData, procesos), [procesos]);
+    const [sedes, setSedes] = useState(enrichedSedes);
+    const [filteredSedes, setFilteredSedes] = useState(enrichedSedes);
     const [colaboradores, setColaboradores] = useState(() => {
         try {
             const cached = sessionStorage.getItem('sgcn_colaboradores');
@@ -41,7 +56,6 @@ const MapDashboard = () => {
             return [];
         }
     });
-    const [loadingColaboradores, setLoadingColaboradores] = useState(false);
     
     // Hooks de Lógica Extraída
     const layers = useMapLayers();
@@ -51,7 +65,6 @@ const MapDashboard = () => {
     const [earthquakeAlerts, setEarthquakeAlerts] = useState([]);
     const [emergencyAlert, setEmergencyAlert] = useState(null);
     const [focusLocation, setFocusLocation] = useState(null);
-    const [searchTerm, setSearchTerm] = useState('');
     const [bufferRadiusKm, setBufferRadiusKm] = useState(2);
     const [externalZoneTrigger, setExternalZoneTrigger] = useState(null);
 
@@ -59,7 +72,7 @@ const MapDashboard = () => {
     const [eventDetails, setEventDetails] = useState({
         description: '',
         type: 'Servicios Públicos',
-        nivel_alerta: 'verde',
+        nivel_alerta: 'azul',
     });
 
     const reporting = useReporting(user, analysis.affectedSedes, analysis.nearbySedes, analysis.affectedColaboradores, eventDetails, infrastructurePoints, analysis.zones, sedes);
@@ -94,32 +107,60 @@ const MapDashboard = () => {
     const [showList, setShowList] = useState(false);
     const [showHelp, setShowHelp] = useState(false);
 
-    // Carga de inicial de Sedes estática local
+    // Sincronizar Sedes enriquecidas con la matriz de Procesos BIA activa
     useEffect(() => {
-        setSedes(sedesData);
-        setFilteredSedes(sedesData);
-    }, []);
+        setSedes(enrichedSedes);
+        setFilteredSedes(enrichedSedes);
+    }, [enrichedSedes]);
 
-    const handleFilter = (criteria) => {
-        let result = [...sedes];
-        if (criteria.search) {
-            const term = criteria.search.toLowerCase();
-            result = result.filter(s =>
-                s.nombre.toLowerCase().includes(term) ||
-                s.ciudad.toLowerCase().includes(term) ||
-                (s.procesos && s.procesos.some(p => p.nombre.toLowerCase().includes(term)))
-            );
+    const impactedProcessesCount = useMemo(
+        () => getImpactedProcesses(analysis.affectedSedes, analysis.nearbySedes).length,
+        [analysis.affectedSedes, analysis.nearbySedes]
+    );
+
+    const handleExportExcel = async () => {
+        let referenceCenter = null;
+        if (analysis.zones && analysis.zones.length > 0) {
+            try {
+                const centerPt = turf.centroid(analysis.zones[0]);
+                const [lon, lat] = centerPt.geometry.coordinates;
+                referenceCenter = { lat, lon };
+            } catch { /* ignore */ }
         }
-        if (criteria.criticality) {
-            result = result.filter(s => s.procesos && s.procesos.some(p => p.criticidad === criteria.criticality));
+
+        let reportInfra = infrastructurePoints;
+        if (!reportInfra || reportInfra.length === 0) {
+            try {
+                const targetSedes = analysis.affectedSedes.length > 0 ? analysis.affectedSedes : analysis.nearbySedes;
+                if (targetSedes.length > 0) {
+                    const uniquePoints = new Map();
+                    const results = await Promise.all(
+                        targetSedes.map((s) => fetchInfrastructureNearPoint(s.latitud, s.longitud, 5))
+                    );
+                    results.flat().forEach((pt) => {
+                        if (!uniquePoints.has(pt.id)) uniquePoints.set(pt.id, pt);
+                    });
+                    reportInfra = Array.from(uniquePoints.values());
+                } else if (referenceCenter) {
+                    reportInfra = await fetchInfrastructureNearPoint(referenceCenter.lat, referenceCenter.lon, 8);
+                }
+            } catch {
+                reportInfra = [];
+            }
         }
-        if (criteria.minRto !== null) {
-            result = result.filter(s => s.procesos && s.procesos.some(p => p.rto >= criteria.minRto));
-        }
-        if (criteria.maxRto !== null) {
-            result = result.filter(s => s.procesos && s.procesos.some(p => p.rto <= criteria.maxRto));
-        }
-        setFilteredSedes(result);
+
+        downloadImpactExcelWorkbook({
+            eventDetails,
+            user,
+            bufferRadiusKm,
+            affectedSedes: analysis.affectedSedes,
+            nearbySedes: analysis.nearbySedes,
+            allSedes: sedesWithStatus,
+            affectedColaboradores: analysis.affectedColaboradores,
+            procesos,
+            infrastructurePoints: reportInfra,
+            referenceCenter
+        });
     };
 
     const handleAnalysisUpdate = analysis.handleAnalysisUpdate;
@@ -133,13 +174,13 @@ const MapDashboard = () => {
             const eventoData = {
                 tipo: eventDetails.type,
                 descripcion: eventDetails.description,
-                nivel_alerta: eventDetails.nivel_alerta || 'verde',
+                nivel_alerta: eventDetails.nivel_alerta || 'azul',
                 geometria: JSON.stringify(analysis.zones),
                 sedes_afectadas_ids: [...analysis.affectedSedes, ...analysis.nearbySedes].map(s => s.id)
             };
             await createEvento(eventoData);
             alert("Evento registrado exitosamente.");
-            setEventDetails(prev => ({ ...prev, description: '', nivel_alerta: 'verde' }));
+            setEventDetails(prev => ({ ...prev, description: '', nivel_alerta: 'azul' }));
         } catch (error) {
             alert("Error guardando evento.");
             console.error(error);
@@ -156,65 +197,6 @@ const MapDashboard = () => {
         if (item?.latitud && item?.longitud) {
             setFocusLocation({ coords: [item.latitud, item.longitud], zoom: 18 });
         }
-    };
-
-    // Exportar escenario (polígonos + descripción + radio) a un archivo .json local
-    const handleExportScenario = () => {
-        if (!analysis.zones || analysis.zones.length === 0) {
-            alert("Dibuje primero al menos una zona o polígono en el mapa para exportar el escenario.");
-            return;
-        }
-        const scenarioData = {
-            version: '2.1',
-            exportedAt: new Date().toISOString(),
-            exportedBy: user?.name || 'Analista SGCN',
-            eventDetails,
-            bufferRadiusKm,
-            zones: analysis.zones
-        };
-        const blob = new Blob([JSON.stringify(scenarioData, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Escenario_SGCN_${new Date().getTime()}.json`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-    };
-
-    // Importar escenario (.json) enviado por otro analista
-    const handleImportScenario = (file) => {
-        if (!/\.json$/i.test(file.name)) {
-            alert("❌ Archivo no permitido: Solo se aceptan archivos de escenario (.json).");
-            return;
-        }
-        if (file.size > 5 * 1024 * 1024) {
-            alert("❌ El archivo de escenario excede el límite de seguridad de 5 MB.");
-            return;
-        }
-        const reader = new FileReader();
-        reader.onload = (evt) => {
-            try {
-                const parsed = JSON.parse(evt.target.result);
-                if (!parsed.zones || !Array.isArray(parsed.zones) || parsed.zones.length === 0) {
-                    alert("❌ El archivo JSON no contiene zonas geográficas válidas.");
-                    return;
-                }
-                if (parsed.eventDetails) setEventDetails(parsed.eventDetails);
-                if (parsed.bufferRadiusKm) setBufferRadiusKm(parsed.bufferRadiusKm);
-                setExternalZoneTrigger({ zones: parsed.zones, replace: true, timestamp: Date.now() });
-
-                // Volar al centroide de la primera zona importada
-                const centerPt = turf.centroid(parsed.zones[0]);
-                const [lon, lat] = centerPt.geometry.coordinates;
-                setFocusLocation({ coords: [lat, lon], zoom: 13, timestamp: Date.now() });
-                alert(`✅ Escenario cargado exitosamente (${parsed.zones.length} zona(s)).`);
-            } catch (err) {
-                alert("❌ Error al leer el archivo de escenario: " + err.message);
-            }
-        };
-        reader.readAsText(file);
     };
 
     return (
@@ -240,8 +222,16 @@ const MapDashboard = () => {
                     nearbySedes={analysis.nearbySedes}
                     onSave={handleSaveEvent}
                     onGenerateReport={() => reporting.handleGenerateReport({ includeColaboradoresList: true, bufferRadiusKm }, sedesWithStatus)}
-                    onExportScenario={handleExportScenario}
-                    onImportScenario={handleImportScenario}
+                    onExportExcel={handleExportExcel}
+                    procesos={procesos}
+                    onProcesosLoaded={(parsed) => {
+                        setProcesos(parsed);
+                        sessionStorage.setItem('sgcn_procesos_bia', JSON.stringify(parsed));
+                    }}
+                    onClearProcesos={() => {
+                        setProcesos([]);
+                        sessionStorage.removeItem('sgcn_procesos_bia');
+                    }}
                     onShowList={() => setShowList(true)}
                     onShowHistory={() => setShowHistory(true)}
                     onToggleCharts={() => setShowCharts(!showCharts)}
@@ -266,7 +256,6 @@ const MapDashboard = () => {
 
                     onSimulateAlert={() => setEmergencyAlert({ id: 'sim-' + Date.now(), mag: 6.2, place: "SIMULACRO: Mesa de los Santos, Santander", localTime: new Date().toLocaleString('es-CO'), closestSedeName: "Colmédica Bucaramanga", closestSedeCity: "Bucaramanga", closestSedeDistKm: 34, isNearColmedicaCity: true, coordinates: [-73.12, 6.79] })}
                     onShowHelp={() => setShowHelp(true)}
-                    onSearchColaborador={setSearchTerm}
                     colaboradores={colaboradores}
                     sedes={sedes}
                     earthquakeAlerts={earthquakeAlerts}
@@ -311,14 +300,6 @@ const MapDashboard = () => {
                             <HeatmapLayer visible={layers.showHeatmap} points={colaboradores} />
                         </MapComponent>
 
-                        {loadingColaboradores && (
-                            <div className="absolute inset-0 z-[5000] bg-slate-950/30 backdrop-blur-[4px] flex items-center justify-center">
-                                <div className="glass-panel p-6 rounded-3xl shadow-2xl flex items-center gap-4 font-black text-white tracking-wider">
-                                    <span className="animate-spin text-3xl">⏳</span> CARGANDO PERSONAL...
-                                </div>
-                            </div>
-                        )}
-
                         {layers.showTraffic && (
                             <div className="absolute inset-0 z-[2000] bg-slate-900 flex flex-col animate-in fade-in duration-500">
                                 <button 
@@ -343,7 +324,9 @@ const MapDashboard = () => {
                         affectedColaboradores={analysis.affectedColaboradores}
                         zones={analysis.zones}
                         bufferRadiusKm={bufferRadiusKm}
+                        impactedProcessesCount={impactedProcessesCount}
                         onGenerateReport={() => reporting.handleGenerateReport({ includeColaboradoresList: true, bufferRadiusKm }, sedesWithStatus)}
+                        onExportExcel={handleExportExcel}
                     />
 
                     <div className="p-8">
@@ -354,6 +337,7 @@ const MapDashboard = () => {
                                 onChange={(e) => setEventDetails(prev => ({...prev, [e.target.name]: e.target.value}))} 
                                 onSave={handleSaveEvent}
                                 onGenerateReport={() => reporting.handleGenerateReport({ includeColaboradoresList: true, bufferRadiusKm }, sedesWithStatus)}
+                                onExportExcel={handleExportExcel}
                                 bufferRadiusKm={bufferRadiusKm}
                                 onBufferRadiusChange={setBufferRadiusKm}
                             />
@@ -370,8 +354,17 @@ const MapDashboard = () => {
                                         />
                                     </div>
                                 </GlassCard>
-                                <GlassCard title="Sedes en Punto de Control" icon="🏢" light={true}>
-                                    <AffectedListTable affectedSedes={analysis.affectedSedes} nearbySedes={analysis.nearbySedes} />
+                            </div>
+                        )}
+
+                        {(analysis.affectedSedes.length > 0 || analysis.nearbySedes.length > 0 || showCharts) && (
+                            <div className="animate-in fade-in slide-in-from-bottom duration-500">
+                                <GlassCard title="Sedes y Procesos Impactados (RTO / MTPD)" icon="⚙️" light={true}>
+                                    <AffectedListTable
+                                        affectedSedes={analysis.affectedSedes}
+                                        nearbySedes={analysis.nearbySedes}
+                                        onExportExcel={handleExportExcel}
+                                    />
                                 </GlassCard>
                             </div>
                         )}
@@ -395,7 +388,7 @@ const MapDashboard = () => {
             </SideDrawer>
 
             {showList && (
-                <SedeListModal sedes={sedesWithStatus} onClose={() => setShowList(false)} />
+                <SedeListModal sedes={sedesWithStatus} procesos={procesos} onClose={() => setShowList(false)} />
             )}
 
             {showHelp && <InstructionsModal onClose={() => setShowHelp(false)} />}

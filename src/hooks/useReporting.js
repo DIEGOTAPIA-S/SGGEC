@@ -1,5 +1,3 @@
-import { useRef } from 'react';
-import html2canvas from 'html2canvas';
 import { toPng } from 'html-to-image';
 import * as turf from '@turf/turf';
 import { generatePDFReport } from '../utils/reportGenerator';
@@ -8,7 +6,7 @@ import { fetchInfrastructureNearPoint } from '../services/infrastructureService'
 /**
  * Custom hook para gestionar la generación de reportes PDF y captura de pantalla.
  */
-const useReporting = (user, affectedSedes, nearbySedes, affectedColaboradores, eventDetails, infrastructurePoints, zones = [], allSedes = []) => {
+const useReporting = (user, affectedSedes, nearbySedes, affectedColaboradores, eventDetails, infrastructurePoints, zones = []) => {
     
     const handleGenerateReport = async (options = {}, sedesWithStatus) => {
         try {

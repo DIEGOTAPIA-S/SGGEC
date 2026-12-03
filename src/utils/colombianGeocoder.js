@@ -281,6 +281,8 @@ export const cleanColombianAddress = (rawAddress) => {
 
 /**
  * Detecta la ciudad más probable a partir del texto completo de la dirección, sede o gerencia.
+ * Paso 1: Si el texto menciona explícitamente el nombre de una ciudad o departamento, tiene prioridad absoluta.
+ * Paso 2: Si no se menciona la ciudad, se puntúa por barrios/localidades (priorizando frases específicas sobre palabras genéricas).
  */
 export const detectCityFromText = (rawAddress = '', extraHint = '') => {
     const combined = `${rawAddress} ${extraHint}`
@@ -288,24 +290,52 @@ export const detectCityFromText = (rawAddress = '', extraHint = '') => {
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '');
 
-    // Revisar primero ciudades distintas de Bogotá (para que palabras específicas como Villavicencio, Chía, Cali, etc. tengan prioridad)
-    const priorityOrder = [
-        'Villavicencio', 'Cartagena', 'Barranquilla', 'Bucaramanga', 'Medellín',
-        'Cali', 'Chía', 'Ibagué', 'Manizales', 'Pereira', 'Neiva', 'Yopal', 'Bogotá'
+    // Paso 1: Coincidencia explícita de nombre de ciudad o departamento (siempre gana sobre nombres de barrios repetidos)
+    const explicitCityPatterns = [
+        { city: 'Bogotá', terms: ['bogota', 'bogota d.c', 'cundinamarca', 'soacha', 'mosquera', 'funza', 'madrid', 'cota', 'cajica', 'zipaquira', 'facatativa'] },
+        { city: 'Medellín', terms: ['medellin', 'antioquia', 'envigado', 'sabaneta', 'itagui', 'bello', 'rionegro', 'copacabana'] },
+        { city: 'Cali', terms: ['cali', 'santiago de cali', 'jamundi', 'yumbo', 'palmira'] },
+        { city: 'Barranquilla', terms: ['barranquilla', 'atlantico', 'puerto colombia'] },
+        { city: 'Cartagena', terms: ['cartagena', 'turbaco', 'bolivar'] },
+        { city: 'Bucaramanga', terms: ['bucaramanga', 'floridablanca', 'giron', 'piedecuesta', 'santander'] },
+        { city: 'Villavicencio', terms: ['villavicencio', 'villavo', 'meta'] },
+        { city: 'Ibagué', terms: ['ibague', 'tolima'] },
+        { city: 'Manizales', terms: ['manizales', 'villamaria', 'caldas'] },
+        { city: 'Pereira', terms: ['pereira', 'dosquebradas', 'risaralda'] },
+        { city: 'Neiva', terms: ['neiva', 'huila'] },
+        { city: 'Yopal', terms: ['yopal', 'casanare'] },
+        { city: 'Chía', terms: ['chia'] },
     ];
 
-    for (const cityKey of priorityOrder) {
-        const model = CITY_MODELS[cityKey];
-        if (model.keywords.some(kw => {
-            const normKw = kw.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-            const regex = new RegExp(`\\b${normKw}\\b`, 'i');
-            return regex.test(combined);
-        })) {
-            return model.name;
+    for (const entry of explicitCityPatterns) {
+        if (entry.terms.some(t => new RegExp(`\\b${t}\\b`, 'i').test(combined))) {
+            return entry.city;
         }
     }
 
-    return 'Bogotá'; // Por defecto Bogotá (donde está la mayor concentración de sedes y personal)
+    // Paso 2: Puntaje por barrios / localidades específicas (evita colisiones por nombres comunes como "Palermo", "Castilla", "Campestre")
+    const genericAmbiguous = new Set(['campestre', 'recreo', 'palermo', 'castilla', 'soledad', 'macarena', 'estrella', 'prado', 'ciudad jardin', 'las palmas', 'country']);
+    let bestCity = 'Bogotá';
+    let bestScore = 0;
+
+    for (const model of Object.values(CITY_MODELS)) {
+        let score = 0;
+        for (const kw of model.keywords) {
+            const normKw = kw.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            if (new RegExp(`\\b${normKw}\\b`, 'i').test(combined)) {
+                // Frases compuestas (ej. "colina campestre", "alto prado") o barrios únicos valen mucho más que palabras ambiguas
+                if (normKw.includes(' ')) score += 4;
+                else if (genericAmbiguous.has(normKw)) score += 1;
+                else score += 3;
+            }
+        }
+        if (score > bestScore) {
+            bestScore = score;
+            bestCity = model.name;
+        }
+    }
+
+    return bestCity;
 };
 
 /**
@@ -359,3 +389,4 @@ export const geocodeColombianAddressLocal = (rawAddress, extraHint = '', rowInde
         direccionLimpia
     };
 };
+

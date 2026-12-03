@@ -5,7 +5,6 @@ import L from 'leaflet';
 
 const WeatherLayer = ({ sedes, visible }) => {
     const [weatherData, setWeatherData] = useState({});
-    const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);      // Fix 2.1: estado de error visible
     const [radarTs, setRadarTs] = useState(null);  // Timestamp for RainViewer
 
@@ -48,7 +47,6 @@ const WeatherLayer = ({ sedes, visible }) => {
         if (!visible || !sedes.length) return;
 
         const fetchWeather = async () => {
-            setLoading(true);
             setError(null);
             try {
                 // Open-Meteo acepta arrays de lat/lon separados por coma → 1 petición
@@ -70,8 +68,6 @@ const WeatherLayer = ({ sedes, visible }) => {
                 console.error('Error cargando clima:', err);
                 // Fix 2.1: mensaje de error visible al usuario
                 setError('No se pudo cargar el clima. Verifique su conexión a internet.');
-            } finally {
-                setLoading(false);
             }
         };
 

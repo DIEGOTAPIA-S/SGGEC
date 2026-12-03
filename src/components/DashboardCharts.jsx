@@ -4,6 +4,7 @@ import {
     PieChart, Pie, Cell
 } from 'recharts';
 import { getEventos } from '../services/eventoService';
+import { getImpactedProcesses, normalizeCriticidad } from '../utils/biaUtils';
 
 const COLORS = ['#2563eb', '#7c3aed', '#059669', '#d97706', '#dc2626', '#0891b2', '#65a30d'];
 
@@ -80,6 +81,31 @@ const DashboardCharts = ({ sedes = [], colaboradores = [], affectedColaboradores
         { name: `Preventiva - Cercana (${nearbyCount})`, value: nearbyCount, color: '#f97316' },
     ].filter(d => d.value > 0);
 
+    // ── 2B. Procesos BIA que Pueden Interrumpirse ─────────────────────────────
+    const affectedSedesList = sedes.filter(s => s.status === 'affected');
+    const nearbySedesList = sedes.filter(s => s.status === 'nearby');
+    const impactedProcesses = getImpactedProcesses(affectedSedesList, nearbySedesList);
+    const biaCritico = impactedProcesses.filter(p => normalizeCriticidad(p.criticidad) === 'Crítico').length;
+    const biaEsencial = impactedProcesses.filter(p => normalizeCriticidad(p.criticidad) === 'Esencial').length;
+    const biaImportante = impactedProcesses.filter(p => normalizeCriticidad(p.criticidad) === 'Importante').length;
+    const biaApoyo = impactedProcesses.filter(p => normalizeCriticidad(p.criticidad) === 'De Apoyo').length;
+
+    const biaCritData = [
+        { name: `Crítico (${biaCritico})`, value: biaCritico, color: '#dc2626' },
+        { name: `Esencial (${biaEsencial})`, value: biaEsencial, color: '#c2410c' },
+        { name: `Importante (${biaImportante})`, value: biaImportante, color: '#eab308' },
+        { name: `De Apoyo (${biaApoyo})`, value: biaApoyo, color: '#16a34a' },
+    ].filter(d => d.value > 0);
+
+    const biaCompMap = {};
+    impactedProcesses.forEach(p => {
+        const comp = p.compania || 'COLMEDICA';
+        const cat = normalizeCriticidad(p.criticidad);
+        if (!biaCompMap[comp]) biaCompMap[comp] = { name: comp, Crítico: 0, Esencial: 0, Importante: 0, 'De Apoyo': 0 };
+        biaCompMap[comp][cat] = (biaCompMap[comp][cat] || 0) + 1;
+    });
+    const biaCompData = Object.values(biaCompMap);
+
     // ── 3. Distribución de Personal (Total vs. En Zona de Riesgo) ─────────────
     const totalCol = Array.isArray(colaboradores) ? colaboradores.length : 0;
     const affectedIds = new Set((affectedColaboradores || []).map(c => c.id));
@@ -126,7 +152,7 @@ const DashboardCharts = ({ sedes = [], colaboradores = [], affectedColaboradores
         .sort((a, b) => b.value - a.value);
 
     const nivelData = [
-        { name: 'Azul (Informativo)', value: eventos.filter(e => e.nivel_alerta === 'verde').length, color: '#3b82f6' },
+        { name: 'Azul (Informativo)', value: eventos.filter(e => e.nivel_alerta === 'azul' || e.nivel_alerta === 'verde').length, color: '#3b82f6' },
         { name: 'Amarillo (Moderado)', value: eventos.filter(e => e.nivel_alerta === 'amarillo').length, color: '#eab308' },
         { name: 'Naranja (Alto)', value: eventos.filter(e => e.nivel_alerta === 'naranja').length, color: '#f97316' },
         { name: 'Rojo (Crítico)', value: eventos.filter(e => e.nivel_alerta === 'rojo').length, color: '#ef4444' },
@@ -247,6 +273,63 @@ const DashboardCharts = ({ sedes = [], colaboradores = [], affectedColaboradores
                     </div>
                 </div>
             </div>
+
+            {/* BLOQUE 1B: PROCESOS CRÍTICOS BIA IMPACTADOS (Solo en vista interactiva) */}
+            {!pdfMode && impactedProcesses.length > 0 && (
+                <>
+                    <SectionTitle title={`Procesos que Pueden Interrumpirse (${impactedProcesses.length} registros)`} />
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: '16px' }}>
+                        <div style={cardStyle}>
+                            <h4 style={{ margin: '0 0 6px', fontSize: '13px', color: '#0f172a', fontWeight: 700 }}>
+                                Nivel de Criticidad de Procesos en Zona de Impacto
+                            </h4>
+                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '6px', fontSize: '0.72rem', fontWeight: 700 }}>
+                                <span style={{ background: '#fee2e2', color: '#991b1b', padding: '1px 7px', borderRadius: '10px' }}>Crítico: {biaCritico}</span>
+                                <span style={{ background: '#ffedd5', color: '#9a3412', padding: '1px 7px', borderRadius: '10px' }}>Esencial: {biaEsencial}</span>
+                                <span style={{ background: '#fef9c3', color: '#854d0e', padding: '1px 7px', borderRadius: '10px' }}>Importante: {biaImportante}</span>
+                                <span style={{ background: '#dcfce7', color: '#166534', padding: '1px 7px', borderRadius: '10px' }}>De Apoyo: {biaApoyo}</span>
+                            </div>
+                            <ResponsiveContainer width="100%" height={205}>
+                                <PieChart>
+                                    <Pie
+                                        data={biaCritData}
+                                        cx="50%" cy="46%"
+                                        innerRadius={40} outerRadius={68}
+                                        paddingAngle={3}
+                                        dataKey="value"
+                                        isAnimationActive={false}
+                                    >
+                                        {biaCritData.map((entry, idx) => (
+                                            <Cell key={`bia-crit-${idx}`} fill={entry.color} />
+                                        ))}
+                                    </Pie>
+                                    <Tooltip isAnimationActive={false} />
+                                    <Legend wrapperStyle={{ fontSize: '11px' }} />
+                                </PieChart>
+                            </ResponsiveContainer>
+                        </div>
+
+                        <div style={cardStyle}>
+                            <h4 style={{ margin: '0 0 10px', fontSize: '13px', color: '#0f172a', fontWeight: 700 }}>
+                                Procesos Impactados por Compañía y Criticidad
+                            </h4>
+                            <ResponsiveContainer width="100%" height={225}>
+                                <BarChart data={biaCompData}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#475569' }} />
+                                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                                    <Tooltip isAnimationActive={false} />
+                                    <Legend wrapperStyle={{ fontSize: '11px' }} />
+                                    <Bar dataKey="Crítico" stackId="a" fill="#dc2626" isAnimationActive={false} />
+                                    <Bar dataKey="Esencial" stackId="a" fill="#c2410c" isAnimationActive={false} />
+                                    <Bar dataKey="Importante" stackId="a" fill="#eab308" isAnimationActive={false} />
+                                    <Bar dataKey="De Apoyo" stackId="a" fill="#16a34a" isAnimationActive={false} />
+                                </BarChart>
+                            </ResponsiveContainer>
+                        </div>
+                    </div>
+                </>
+            )}
 
             {/* BLOQUE 2: DISTRIBUCIÓN DE PERSONAL (Solo en vista interactiva) */}
             {!pdfMode && (

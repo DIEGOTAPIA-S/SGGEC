@@ -1,10 +1,8 @@
 import { useState, useEffect } from 'react';
 import { getEventos } from '../services/eventoService';
 import { generatePDFReport } from '../utils/reportGenerator';
-import { useAuth } from '../context/AuthContext';
 
 const EventHistoryModal = ({ onClose }) => {
-    const { user } = useAuth();
     const [eventos, setEventos] = useState([]);
     const [loading, setLoading] = useState(true);
 
@@ -105,12 +103,12 @@ const EventHistoryModal = ({ onClose }) => {
                                                     ${ev.nivel_alerta === 'rojo' ? 'bg-red-50 text-red-700 ring-1 ring-red-600/10' :
                                                         ev.nivel_alerta === 'naranja' ? 'bg-orange-50 text-orange-700 ring-1 ring-orange-600/10' :
                                                             ev.nivel_alerta === 'amarillo' ? 'bg-yellow-50 text-yellow-700 ring-1 ring-yellow-600/10' :
-                                                                'bg-green-50 text-green-700 ring-1 ring-green-600/10'}`}>
+                                                                'bg-blue-50 text-blue-700 ring-1 ring-blue-600/10'}`}>
                                                     <span className={`w-1.5 h-1.5 rounded-full ${ev.nivel_alerta === 'rojo' ? 'bg-red-600' :
                                                             ev.nivel_alerta === 'naranja' ? 'bg-orange-500' :
-                                                                ev.nivel_alerta === 'amarillo' ? 'bg-yellow-500' : 'bg-green-500'
+                                                                ev.nivel_alerta === 'amarillo' ? 'bg-yellow-500' : 'bg-blue-500'
                                                         }`}></span>
-                                                    {ev.nivel_alerta ? ev.nivel_alerta.charAt(0).toUpperCase() + ev.nivel_alerta.slice(1) : 'Verde'}
+                                                    {ev.nivel_alerta === 'rojo' ? 'Rojo' : ev.nivel_alerta === 'naranja' ? 'Naranja' : ev.nivel_alerta === 'amarillo' ? 'Amarillo' : 'Azul'}
                                                 </span>
                                             </td>
                                             <td className="px-6 py-4 text-slate-600 line-clamp-2" title={ev.descripcion}>

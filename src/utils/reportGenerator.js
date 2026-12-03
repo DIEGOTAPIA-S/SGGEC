@@ -1,5 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { getImpactedProcesses, isCriticalOrEssential, normalizeCriticidad } from './biaUtils';
+import { calcDistanceKm, formatDistanceKm } from './geoUtils';
 
 export const generatePDFReport = (allSedes, affectedSedes, nearbySedes, eventDetails, user, mapImg, chartsImg, infrastructurePoints, affectedColaboradores = [], options = {}) => {
     try {
@@ -65,12 +67,21 @@ export const generatePDFReport = (allSedes, affectedSedes, nearbySedes, eventDet
         const radiusVal = options.bufferRadiusKm || 2;
         const radiusLabel = radiusVal < 1 ? `${radiusVal * 1000}m` : `${radiusVal}km`;
 
+        // Procesos BIA que pueden interrumpirse en las sedes impactadas
+        const impactedProcesses = getImpactedProcesses(affectedSedes, nearbySedes);
+        const biaCritico = impactedProcesses.filter(p => normalizeCriticidad(p.criticidad) === 'Crítico').length;
+        const biaEsencial = impactedProcesses.filter(p => normalizeCriticidad(p.criticidad) === 'Esencial').length;
+        const biaImportante = impactedProcesses.filter(p => normalizeCriticidad(p.criticidad) === 'Importante').length;
+        const biaApoyo = impactedProcesses.filter(p => normalizeCriticidad(p.criticidad) === 'De Apoyo').length;
+        const criticalBiaProcesses = impactedProcesses.filter(p => isCriticalOrEssential(p.criticidad));
+
         autoTable(doc, {
             startY: currentY,
             head: [['Resumen de Impacto', 'Cantidad / Detalle']],
             body: [
                 ['Sedes Afectadas (Zona Directa)', affCount],
                 [`Sedes Cercanas (Radio ${radiusLabel})`, nearCount],
+                ['Procesos que Pueden Interrumpirse (BIA)', impactedProcesses.length > 0 ? `${impactedProcesses.length} (Crítico: ${biaCritico}, Esencial: ${biaEsencial}, Importante: ${biaImportante}, De Apoyo: ${biaApoyo})` : '0 (Crítico: 0, Esencial: 0, Importante: 0, De Apoyo: 0)'],
                 ['Colaboradores en Zona de Riesgo', `${colabCount} (Presencial: ${presencial}, Remoto: ${remoto})`]
             ],
             theme: 'grid',
@@ -335,17 +346,6 @@ export const generatePDFReport = (allSedes, affectedSedes, nearbySedes, eventDet
         }
 
 
-        // Helper for Haversine distance in km
-        const calcDistKm = (lat1, lon1, lat2, lon2) => {
-            const R = 6371;
-            const dLat = (lat2 - lat1) * Math.PI / 180;
-            const dLon = (lon2 - lon1) * Math.PI / 180;
-            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-                Math.sin(dLon / 2) * Math.sin(dLon / 2);
-            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        };
-
         // --- Common Table Logic (Includes Distance to Event Center) ---
         const renderTable = (title, sedes, headerColor) => {
             if (!Array.isArray(sedes) || sedes.length === 0) return;
@@ -365,8 +365,8 @@ export const generatePDFReport = (allSedes, affectedSedes, nearbySedes, eventDet
 
                 let distStr = '-';
                 if (options.referenceCenter && s.latitud && s.longitud) {
-                    const dKm = calcDistKm(options.referenceCenter.lat, options.referenceCenter.lon, parseFloat(s.latitud), parseFloat(s.longitud));
-                    distStr = dKm < 1 ? `${Math.round(dKm * 1000)} m` : `${dKm.toFixed(2)} km`;
+                    const dKm = calcDistanceKm(options.referenceCenter.lat, options.referenceCenter.lon, parseFloat(s.latitud), parseFloat(s.longitud));
+                    distStr = formatDistanceKm(dKm);
                 }
 
                 const row = [];
@@ -409,23 +409,99 @@ export const generatePDFReport = (allSedes, affectedSedes, nearbySedes, eventDet
         renderTable('Sedes Afectadas (Zona Directa)', affectedSedes, [220, 38, 38]); // Red
         renderTable(`Sedes Cercanas (< ${radiusLabel})`, nearbySedes, [234, 88, 12]); // Orange
 
+        // --- Tabla de Procesos que Pueden Interrumpirse (BIA — Solo Crítico y Esencial) ---
+        if (impactedProcesses.length > 0) {
+            if (currentY > 235) { doc.addPage(); currentY = 20; }
+
+            doc.setFontSize(12);
+            doc.setTextColor(15, 23, 42);
+            doc.text(`Procesos Críticos y Esenciales que Pueden Interrumpirse — BIA (${criticalBiaProcesses.length} de ${impactedProcesses.length})`, 14, currentY);
+            currentY += 4;
+
+            doc.setFontSize(8);
+            doc.setTextColor(71, 85, 105);
+            doc.text(`Filtro de informe: solo categorías Crítico (${biaCritico}) y Esencial (${biaEsencial}). También en zona: Importante (${biaImportante}) y De Apoyo (${biaApoyo}) — detalle completo en Excel (.xlsx).`, 14, currentY + 1);
+            currentY += 5;
+
+            if (criticalBiaProcesses.length > 0) {
+                const biaBody = criticalBiaProcesses.map(p => [
+                    p.sede_nombre.replace('Colmédica ', ''),
+                    p.estado_sede === 'Afectación Directa' ? 'Directa' : 'Cercana',
+                    p.compania,
+                    `${p.proceso} — ${p.subproceso}`,
+                    normalizeCriticidad(p.criticidad),
+                    p.rto,
+                    p.mtpd
+                ]);
+
+                autoTable(doc, {
+                    startY: currentY,
+                    head: [['Sede', 'Zona', 'Compañía', 'Proceso / Subproceso', 'Criticidad', 'RTO', 'MTPD']],
+                    body: biaBody,
+                    theme: 'grid',
+                    headStyles: { fillColor: [30, 58, 138], textColor: 255, fontStyle: 'bold' },
+                    styles: { fontSize: 7, cellPadding: 1.8, overflow: 'linebreak' },
+                    columnStyles: {
+                        0: { fontStyle: 'bold', width: 26 },
+                        1: { width: 15, halign: 'center' },
+                        2: { width: 20, halign: 'center' },
+                        3: { width: 64 },
+                        4: { width: 20, halign: 'center', fontStyle: 'bold' },
+                        5: { width: 18, halign: 'center', fontStyle: 'bold' },
+                        6: { width: 19, halign: 'center' }
+                    },
+                    didParseCell: (data) => {
+                        if (data.section === 'body' && data.column.index === 4) {
+                            const cat = normalizeCriticidad(data.cell.raw);
+                            if (cat === 'Crítico') {
+                                data.cell.styles.textColor = [153, 27, 27];
+                                data.cell.styles.fillColor = [254, 226, 226];
+                            } else if (cat === 'Esencial') {
+                                data.cell.styles.textColor = [154, 52, 18];
+                                data.cell.styles.fillColor = [255, 237, 213];
+                            } else if (cat === 'Importante') {
+                                data.cell.styles.textColor = [133, 77, 14];
+                                data.cell.styles.fillColor = [254, 249, 195];
+                            } else {
+                                data.cell.styles.textColor = [22, 101, 52];
+                                data.cell.styles.fillColor = [220, 252, 231];
+                            }
+                        }
+                        if (data.section === 'body' && data.column.index === 1) {
+                            if (data.cell.raw === 'Directa') {
+                                data.cell.styles.textColor = [185, 28, 28];
+                                data.cell.styles.fontStyle = 'bold';
+                            } else {
+                                data.cell.styles.textColor = [180, 83, 9];
+                            }
+                        }
+                    },
+                    didDrawPage: (data) => {
+                        currentY = data.cursor.y + 10;
+                    }
+                });
+
+                currentY = (doc.lastAutoTable ? doc.lastAutoTable.finalY : currentY) + 12;
+            } else {
+                doc.setFontSize(8.5);
+                doc.setTextColor(22, 101, 52);
+                doc.text("No se identificaron procesos con categoría Crítico o Esencial en las sedes impactadas.", 14, currentY + 2);
+                currentY += 12;
+            }
+
+            if (currentY > 260) {
+                doc.addPage();
+                currentY = 20;
+            }
+        }
+
         // Si no hay sedes dentro del polígono ni a <2km, pero hay una zona marcada (ej. impacto de movilidad en la ciudad),
         // mostramos las sedes de Colmédica más cercanas al evento como referencia operativa
         if ((!affectedSedes || affectedSedes.length === 0) && (!nearbySedes || nearbySedes.length === 0) && options.referenceCenter && Array.isArray(allSedes) && allSedes.length > 0) {
-            const getDistKm = (lat1, lon1, lat2, lon2) => {
-                const R = 6371;
-                const dLat = (lat2 - lat1) * Math.PI / 180;
-                const dLon = (lon2 - lon1) * Math.PI / 180;
-                const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-                    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-                    Math.sin(dLon / 2) * Math.sin(dLon / 2);
-                return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-            };
-
             const closestSedes = allSedes
                 .map(s => ({
                     ...s,
-                    distKm: getDistKm(options.referenceCenter.lat, options.referenceCenter.lon, parseFloat(s.latitud), parseFloat(s.longitud))
+                    distKm: calcDistanceKm(options.referenceCenter.lat, options.referenceCenter.lon, parseFloat(s.latitud), parseFloat(s.longitud))
                 }))
                 .filter(s => s.distKm <= 25) // Sedes en la misma ciudad / área metropolitana (<= 25 km)
                 .sort((a, b) => a.distKm - b.distKm)
@@ -463,18 +539,6 @@ export const generatePDFReport = (allSedes, affectedSedes, nearbySedes, eventDet
             // Determine target sedes (Affected or Nearby)
             const targetSedes = (affectedSedes && affectedSedes.length > 0) ? affectedSedes : (nearbySedes || []);
 
-            // Helper for distance
-            const getDistance = (lat1, lon1, lat2, lon2) => {
-                const R = 6371; // km
-                const dLat = (lat2 - lat1) * Math.PI / 180;
-                const dLon = (lon2 - lon1) * Math.PI / 180;
-                const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-                    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-                    Math.sin(dLon / 2) * Math.sin(dLon / 2);
-                const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-                return R * c;
-            };
-
             if (targetSedes.length > 0) {
                 // Loop through each sede to show its specific context
                 targetSedes.forEach((sede) => {
@@ -492,7 +556,7 @@ export const generatePDFReport = (allSedes, affectedSedes, nearbySedes, eventDet
                     // Calculate distances and prioritize Official data
                     let localPoints = reportInfrastructure.map(p => ({
                         ...p,
-                        dist: getDistance(parseFloat(sede.latitud), parseFloat(sede.longitud), p.lat, p.lon)
+                        dist: calcDistanceKm(parseFloat(sede.latitud), parseFloat(sede.longitud), p.lat, p.lon)
                     }));
 
                     // Sort: Official first (if within a reasonable distance), then by proximity
@@ -542,7 +606,7 @@ export const generatePDFReport = (allSedes, affectedSedes, nearbySedes, eventDet
                 if (options.referenceCenter) {
                     sortedInfra = sortedInfra.map(p => ({
                         ...p,
-                        dist: getDistance(options.referenceCenter.lat, options.referenceCenter.lon, p.lat, p.lon)
+                        dist: calcDistanceKm(options.referenceCenter.lat, options.referenceCenter.lon, p.lat, p.lon)
                     })).sort((a, b) => {
                         if (a.isOfficial && !b.isOfficial) return -1;
                         if (!a.isOfficial && b.isOfficial) return 1;

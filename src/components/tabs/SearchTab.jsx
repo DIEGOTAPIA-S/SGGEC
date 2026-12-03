@@ -21,20 +21,24 @@ const SearchTab = ({ sedes, colaboradores, onLocate }) => {
 
         const matchedSedes = sedes.filter(s =>
             s.nombre.toLowerCase().includes(lowerQuery) ||
+            s.ciudad.toLowerCase().includes(lowerQuery) ||
             s.direccion.toLowerCase().includes(lowerQuery)
-        ).map(s => ({ ...s, type: 'sede', label: s.nombre, subLabel: s.direccion }));
+        ).map(s => ({ ...s, type: 'sede', label: s.nombre, subLabel: `${s.ciudad} — ${s.direccion}` }));
 
-        const matchedColabs = colaboradores.filter(c =>
-            (c.nombres && c.nombres.toLowerCase().includes(lowerQuery)) ||
-            (c.apellidos && c.apellidos.toLowerCase().includes(lowerQuery)) ||
-            (c.cargo && c.cargo.toLowerCase().includes(lowerQuery)) ||
-            (c.area && c.area.toLowerCase().includes(lowerQuery)) ||
-            (c.compania && c.compania.toLowerCase().includes(lowerQuery))
-        ).map(c => ({
+        const matchedColabs = colaboradores.filter(c => {
+            const code = `colaborador ${c.id}`;
+            return (
+                code.includes(lowerQuery) ||
+                (c.compania && c.compania.toLowerCase().includes(lowerQuery)) ||
+                (c.ciudad && c.ciudad.toLowerCase().includes(lowerQuery)) ||
+                (c.modalidad && c.modalidad.toLowerCase().includes(lowerQuery)) ||
+                (c.sede_nombre && c.sede_nombre.toLowerCase().includes(lowerQuery))
+            );
+        }).map(c => ({
             ...c,
             type: 'colaborador',
-            label: `${c.nombres} ${c.apellidos}`,
-            subLabel: `${c.cargo} - ${c.compania || ''}`
+            label: `Colaborador ${c.id}`,
+            subLabel: `${c.compania || 'Colmédica'} · ${c.modalidad || 'Presencial'} · ${c.ciudad || 'Sin ciudad'}`
         }));
 
         setSearchResults([...matchedSedes, ...matchedColabs].slice(0, 50));
@@ -45,7 +49,7 @@ const SearchTab = ({ sedes, colaboradores, onLocate }) => {
             <h4 style={{ margin: '0 0 15px', color: '#64748b' }}>Búsqueda Universal</h4>
             <input
                 type="text"
-                placeholder="🔍 Buscar Sede, Colaborador, Cargo..."
+                placeholder="🔍 Buscar Sede, Ciudad o Colaborador #..."
                 value={searchQuery}
                 onChange={handleSearch}
                 autoFocus

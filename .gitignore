@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Confidential local spreadsheets (colaboradores / procesos BIA)
+*.xlsx
+*.xls

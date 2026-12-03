@@ -1,6 +1,6 @@
 
 const NIVELES = [
-    { value: 'verde', label: '🔵 Azul — Informativo / Sin impacto operativo', bg: '#dbeafe', border: '#3b82f6', text: '#1d4ed8' },
+    { value: 'azul', label: '🔵 Azul — Informativo / Sin impacto operativo', bg: '#dbeafe', border: '#3b82f6', text: '#1d4ed8' },
     { value: 'amarillo', label: '🟡 Amarillo — Impacto moderado / Monitorear', bg: '#fef9c3', border: '#eab308', text: '#854d0e' },
     { value: 'naranja', label: '🟠 Naranja — Impacto alto / Activar planes', bg: '#ffedd5', border: '#f97316', text: '#9a3412' },
     { value: 'rojo', label: '🔴 Rojo — Crítico / Continuidad afectada', bg: '#fee2e2', border: '#ef4444', text: '#991b1b' },
@@ -14,8 +14,9 @@ const RADIOS = [
     { value: 10, label: '10 km (Amplio)' },
 ];
 
-const EventRegistrationPanel = ({ eventDetails, onChange, onSave, onGenerateReport, bufferRadiusKm = 2, onBufferRadiusChange }) => {
-    const nivelActual = NIVELES.find(n => n.value === (eventDetails.nivel_alerta || 'verde'));
+const EventRegistrationPanel = ({ eventDetails, onChange, onSave, onGenerateReport, onExportExcel, bufferRadiusKm = 2, onBufferRadiusChange }) => {
+    const nivelVal = eventDetails.nivel_alerta === 'verde' ? 'azul' : (eventDetails.nivel_alerta || 'azul');
+    const nivelActual = NIVELES.find(n => n.value === nivelVal) || NIVELES[0];
 
     return (
         <div style={{ background: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)', border: '1px solid #e2e8f0' }}>
@@ -69,15 +70,15 @@ const EventRegistrationPanel = ({ eventDetails, onChange, onSave, onGenerateRepo
                                     style={{
                                         padding: '7px 6px', borderRadius: '6px', cursor: 'pointer',
                                         fontSize: '0.78rem', fontWeight: 600,
-                                        border: eventDetails.nivel_alerta === n.value
+                                        border: nivelVal === n.value
                                             ? `2px solid ${n.border}`
                                             : '2px solid #e2e8f0',
-                                        background: eventDetails.nivel_alerta === n.value ? n.bg : 'white',
-                                        color: eventDetails.nivel_alerta === n.value ? n.text : '#64748b',
+                                        background: nivelVal === n.value ? n.bg : 'white',
+                                        color: nivelVal === n.value ? n.text : '#64748b',
                                         transition: 'all 0.15s'
                                     }}
                                 >
-                                    {n.value === 'verde' ? '🔵 Azul' : n.value === 'amarillo' ? '🟡 Amarillo' : n.value === 'naranja' ? '🟠 Naranja' : '🔴 Rojo'}
+                                    {n.value === 'azul' ? '🔵 Azul' : n.value === 'amarillo' ? '🟡 Amarillo' : n.value === 'naranja' ? '🟠 Naranja' : '🔴 Rojo'}
                                 </button>
                             ))}
                         </div>
@@ -134,6 +135,22 @@ const EventRegistrationPanel = ({ eventDetails, onChange, onSave, onGenerateRepo
                                 }}
                             >
                                 📥 Generar Informe PDF
+                            </button>
+                        )}
+                        {onExportExcel && (
+                            <button
+                                type="button"
+                                onClick={onExportExcel}
+                                style={{
+                                    background: '#166534', color: 'white', border: 'none',
+                                    padding: '11px', borderRadius: '6px', cursor: 'pointer',
+                                    fontWeight: 'bold', display: 'flex', alignItems: 'center',
+                                    justifyContent: 'center', gap: '8px',
+                                    fontSize: '0.88rem',
+                                    boxShadow: '0 4px 6px -1px rgba(22, 101, 52, 0.22)'
+                                }}
+                            >
+                                📊 Excel Afectación (.xlsx)
                             </button>
                         )}
                     </div>

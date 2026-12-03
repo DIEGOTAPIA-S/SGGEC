@@ -25,7 +25,7 @@ export const createEvento = async (eventoData) => {
             tipo: eventoData.tipo || 'General',
             descripcion: eventoData.descripcion || '',
             fecha: new Date().toISOString(),
-            nivel_alerta: eventoData.nivel_alerta || 'verde',
+            nivel_alerta: eventoData.nivel_alerta || 'azul',
             geometria: eventoData.geometria || '',
             sedes_afectadas: sedesAfectadas,
             creado_por: 'Analista de Continuidad'

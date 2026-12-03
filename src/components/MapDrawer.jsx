@@ -14,12 +14,12 @@ const MapDrawer = ({
     activeTab, onClose,
     // Data
     affectedSedes, nearbySedes, affectedColaboradores, zones, bufferRadiusKm,
-    colaboradores, sedes, earthquakeAlerts,
+    colaboradores, sedes, earthquakeAlerts, procesos,
     // Actions
-    onSave, onGenerateReport, onShowList, onShowHistory,
+    onSave, onGenerateReport, onExportExcel, onShowList, onShowHistory,
     onSimulateAlert, onLocate,
     onColaboradoresLoaded, onClearColaboradores,
-    onExportScenario, onImportScenario,
+    onProcesosLoaded, onClearProcesos,
     // Layer toggles
     showCharts, onToggleCharts,
     showMetricsPanel, onToggleMetrics,
@@ -85,13 +85,16 @@ const MapDrawer = ({
                         affectedSedes={affectedSedes}
                         nearbySedes={nearbySedes}
                         affectedColaboradores={affectedColaboradores}
+                        colaboradoresCount={colaboradores ? colaboradores.length : 0}
+                        procesos={procesos}
+                        onProcesosLoaded={onProcesosLoaded}
+                        onClearProcesos={onClearProcesos}
                         onShowHistory={onShowHistory}
                         onSave={onSave}
                         onGenerateReport={onGenerateReport}
+                        onExportExcel={onExportExcel}
                         onColaboradoresLoaded={onColaboradoresLoaded}
                         onClearColaboradores={onClearColaboradores}
-                        onExportScenario={onExportScenario}
-                        onImportScenario={onImportScenario}
                     />
                 );
             case 'settings':
