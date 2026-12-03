@@ -44,21 +44,24 @@ const InfrastructureLayer = ({ visible, onUpdate }) => {
     const activeBounds = visible ? (viewport.bounds || map.getBounds()) : null;
     const activeZoom = visible ? (viewport.bounds ? viewport.zoom : map.getZoom()) : 0;
 
-    const points = useMemo(() => {
-        if (!visible || !activeBounds || activeZoom <= 9) return [];
+    // Extraer primitivos numéricos para evitar nuevas referencias de LatLngBounds en cada render (previene React #185)
+    const swLat = activeBounds ? activeBounds.getSouthWest().lat : null;
+    const swLng = activeBounds ? activeBounds.getSouthWest().lng : null;
+    const neLat = activeBounds ? activeBounds.getNorthEast().lat : null;
+    const neLng = activeBounds ? activeBounds.getNorthEast().lng : null;
 
-        const sw = activeBounds.getSouthWest();
-        const ne = activeBounds.getNorthEast();
+    const points = useMemo(() => {
+        if (!visible || swLat === null || activeZoom <= 9) return [];
 
         return apoyoData
             .filter((el) => {
                 const lat = parseFloat(el.latitud);
                 const lon = parseFloat(el.longitud);
                 return (
-                    lat >= sw.lat &&
-                    lat <= ne.lat &&
-                    lon >= sw.lng &&
-                    lon <= ne.lng &&
+                    lat >= swLat &&
+                    lat <= neLat &&
+                    lon >= swLng &&
+                    lon <= neLng &&
                     el.nombre &&
                     el.nombre !== 'Sin nombre'
                 );
@@ -74,7 +77,7 @@ const InfrastructureLayer = ({ visible, onUpdate }) => {
                 isOfficial: true,
                 fuente: el.fuente
             }));
-    }, [visible, activeBounds, activeZoom]);
+    }, [visible, swLat, swLng, neLat, neLng, activeZoom]);
 
     useEffect(() => {
         if (onUpdate) {
