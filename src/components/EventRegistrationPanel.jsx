@@ -150,7 +150,7 @@ const EventRegistrationPanel = ({ eventDetails, onChange, onSave, onGenerateRepo
                                     boxShadow: '0 4px 6px -1px rgba(22, 101, 52, 0.22)'
                                 }}
                             >
-                                📊 Excel Afectación (.xlsx)
+                                📊 Descargar Excel Zona de Afectación
                             </button>
                         )}
                     </div>

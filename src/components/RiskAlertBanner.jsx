@@ -43,7 +43,7 @@ const RiskAlertBanner = ({
                             onClick={onExportExcel}
                             className="bg-green-800 hover:bg-green-900 text-white px-4 py-2.5 rounded-xl cursor-pointer font-bold text-sm flex items-center gap-2 transition-all shadow-md"
                         >
-                            📊 Excel (.xlsx)
+                            📊 Excel Zona de Afectación
                         </button>
                     )}
                     {onGenerateReport && (
@@ -104,7 +104,7 @@ const RiskAlertBanner = ({
                         onClick={onExportExcel}
                         className="bg-green-800 hover:bg-green-900 text-white px-4 py-2.5 rounded-xl cursor-pointer font-bold text-sm flex items-center gap-2 transition-all shadow-md"
                     >
-                        📊 Excel (.xlsx)
+                        📊 Excel Zona de Afectación
                     </button>
                 )}
                 {onGenerateReport && (

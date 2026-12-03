@@ -249,7 +249,7 @@ const DataTab = ({
                             onClick={onExportExcel}
                             style={{ width: '100%', marginTop: '8px', background: '#166534', color: 'white', padding: '9px', borderRadius: '7px', border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: '0.82rem' }}
                         >
-                            📊 Excel de Afectación (.xlsx — Tabla Dinámica)
+                            📊 Descargar Excel Zona de Afectación
                         </button>
                     )}
                 </div>

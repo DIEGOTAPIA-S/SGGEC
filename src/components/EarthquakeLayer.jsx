@@ -202,14 +202,16 @@ const EarthquakeLayer = ({ visible, onAlertsUpdate, onRealEarthquakeAlert, sedes
                     onAlertsUpdateRef.current(alerts);
                 }
 
-                // Alerta Automática en Tiempo Real (prioriza sismos en últimas 24h en Colombia y fronteras)
+                // Alerta Automática en Tiempo Real: solo para sismos recientes (últimas 12 horas y magnitud >= 4.0)
+                // Los sismos anteriores (24h / 7 días) siguen visibles en la capa de Sismos sin lanzar popup emergente.
                 if (onRealEarthquakeAlertRef.current && colQuakes.length > 0) {
                     const seenIdsRaw = sessionStorage.getItem('sgcn_seen_quakes');
                     const seenIds = seenIdsRaw ? JSON.parse(seenIdsRaw) : [];
+                    const last12hMs = nowMs - 12 * 60 * 60 * 1000;
 
-                    const candidateQuake =
-                        colQuakes.find((q) => q.isLast24h && !seenIds.includes(q.id)) ||
-                        colQuakes.find((q) => q.isNearColmedicaCity && !seenIds.includes(q.id));
+                    const candidateQuake = colQuakes.find(
+                        (q) => q.timeMs >= last12hMs && q.mag >= 4.0 && !seenIds.includes(q.id)
+                    );
 
                     if (candidateQuake) {
                         onRealEarthquakeAlertRef.current({

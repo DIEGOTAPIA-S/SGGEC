@@ -69,7 +69,7 @@ const AffectedListTable = ({ affectedSedes, nearbySedes, onExportExcel }) => {
                             boxShadow: '0 2px 6px rgba(5,150,105,0.25)'
                         }}
                     >
-                        📊 Descargar Excel de Afectación (.xlsx — Tabla Dinámica)
+                        📊 Descargar Excel Zona de Afectación
                     </button>
                 )}
             </div>
@@ -146,9 +146,9 @@ const AffectedListTable = ({ affectedSedes, nearbySedes, onExportExcel }) => {
                     alignItems: 'center',
                     gap: '10px'
                 }}>
-                    <span style={{ fontSize: '1.2rem' }}>🔒</span>
+                    <span style={{ fontSize: '1.15rem' }}>⚙️</span>
                     <span>
-                        <strong>Sin matriz de procesos cargada en sesión.</strong> Por seguridad de la información, cargue su plantilla desde <strong>💾 Datos → Cargar Procesos (.xlsx)</strong> para analizar qué procesos pueden interrumpirse, su nivel de criticidad, RTO y MTPD.
+                        <strong>Sin procesos cargados.</strong> Cargue su plantilla desde <strong>💾 Datos y Carga → Procesos</strong> para visualizar el detalle de afectación.
                     </span>
                 </div>
             ) : (
