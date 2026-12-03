@@ -160,8 +160,10 @@ export const parseColaboradoresArrayBuffer = (arrayBuffer, sedes = []) => {
             const hasAnyValue = Object.values(row).some((v) => v !== null && v !== undefined && String(v).trim() !== '');
             if (!hasAnyValue) return null;
 
-            const rawConsecutivo = String(getFieldFlexible(row, ['Consecutivo', 'No', 'Num', 'Numero', 'Item'])).trim();
-            const consecutivo = rawConsecutivo || (idx + 1);
+            const rawConsecutivoStr = String(getFieldFlexible(row, ['Consecutivo', 'No', 'Num', 'Numero', 'Item'])).trim();
+            const consecutivo = rawConsecutivoStr
+                ? (/^\d+$/.test(rawConsecutivoStr) ? Number(rawConsecutivoStr) : rawConsecutivoStr)
+                : (idx + 1);
             const filaExcel = idx + 2;
 
             const rawDireccion = String(getFieldFlexible(row, ['Direccion', 'Dirección', 'Domicilio', 'Residencia'])).trim();

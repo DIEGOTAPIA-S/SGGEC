@@ -60,7 +60,7 @@ const ColaboradoresLayer = ({ visible, colaboradores }) => {
                     <Popup>
                         <div style={{ minWidth: '190px' }}>
                             <h3 style={{ margin: '0 0 4px 0', fontSize: '1rem', fontWeight: 'bold', color: '#1e293b' }}>
-                                Colaborador {colab.id}
+                                Consecutivo: {colab.id}
                             </h3>
                             <p style={{ margin: '4px 0 0 0', lineHeight: '1.45', fontSize: '0.83rem', color: '#475569' }}>
                                 <strong>Compañía:</strong> {colab.compania || 'Colmédica'}<br />

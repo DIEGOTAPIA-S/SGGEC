@@ -325,8 +325,8 @@ export const generatePDFReport = (allSedes, affectedSedes, nearbySedes, eventDet
             currentY += 5;
 
             const colabBody = affectedColaboradores.map(c => [
-                `Colaborador ${c.id}`,
-                `Fila ${c.fila_excel || (c.id + 1)}`,
+                String(c.id),
+                c.fila_excel ? `Fila ${c.fila_excel}` : '-',
                 c.compania || 'Colmédica',
                 c.gerencia || 'N/A',
                 c.direccion || 'N/A',

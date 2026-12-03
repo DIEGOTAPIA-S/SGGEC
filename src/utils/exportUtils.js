@@ -17,10 +17,10 @@ export const downloadColaboradoresCSV = (colaboradores, filename = 'colaboradore
         "Modalidad_Trabajo", "Direccion", "Ciudad_Detectada", "Sede_Mas_Cercana"
     ];
 
-    // Mapa de columna → campo en el objeto del colaborador
+    // Mapa de columna → campo en el objeto del colaborador (Consecutivo limpio para BUSCARV/BUSCARX directo)
     const fieldMap = {
-        "Consecutivo": (c) => `Colaborador ${c.id}`,
-        "Fila_Excel": (c) => c.fila_excel || (c.id + 1),
+        "Consecutivo": (c) => c.id,
+        "Fila_Excel": (c) => c.fila_excel ?? '',
         "Compañia": (c) => c.compania || 'Colmédica',
         "Jerarquia_Gerencia": (c) => c.gerencia || '',
         "Modalidad_Trabajo": (c) => c.modalidad || 'Presencial',
@@ -201,8 +201,8 @@ export const downloadImpactExcelWorkbook = ({
         // ── Hoja 4: Colaboradores en Zona de Riesgo (PII Anonimizado) ─────────
         const colabRows = affectedColaboradores.length > 0
             ? affectedColaboradores.map(c => ({
-                Consecutivo: `Colaborador ${c.id}`,
-                Fila_Excel: c.fila_excel || (c.id + 1),
+                Consecutivo: c.id,
+                Fila_Excel: c.fila_excel ?? '',
                 Compañia: c.compania || 'Colmédica',
                 Jerarquia_Gerencia: c.gerencia || '',
                 Modalidad_Trabajo: c.modalidad || 'Presencial',
