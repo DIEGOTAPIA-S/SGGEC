@@ -1,42 +1,35 @@
-# SGCN - Sistema de Gestión de Continuidad del Negocio
-**Versión Portable / Autónoma (Zero-Backend)**
+# SGCN — Sistema de Gestión de Continuidad del Negocio (v2.1)
+**Aplicación Web Portable / Autónoma (*Zero-Backend*)**
 
-Este repositorio contiene el código fuente de la herramienta SGCN v2.1. 
+Este repositorio contiene el código fuente y la versión compilada de la herramienta **SGCN v2.1** (Sistema de Georreferenciación para la Gestión de Crisis).
 
-## Arquitectura
-La plataforma ha sido construida como una **Single Page Application (SPA)** utilizando:
-- **React 18**
-- **Vite** (con `vite-plugin-singlefile`)
-- **Leaflet & Turf.js** (Para análisis y renderizado geoespacial)
+## Arquitectura y Stack
+Single Page Application (SPA) 100% del lado del cliente:
+- **React 19** + **Vite 7** (`vite-plugin-singlefile`) + **Tailwind CSS 4**
+- **Leaflet** + **Turf.js** (análisis geoespacial, geocercas, distancias y clusters)
+- **SheetJS (`xlsx@0.20.3`)** + **jsPDF** + **Recharts** (Excel local, PDF ejecutivo y métricas)
 
-## Características de Seguridad (Auditoría)
-Esta versión está diseñada para funcionar de forma **100% aislada (Air-gapped)** del lado del cliente.
-- No utiliza bases de datos remotas.
-- No cuenta con API backend ni puertos abiertos.
-- Los datos cargados (Excel) se anonimizan en tiempo real y se almacenan temporalmente en la memoria volátil del navegador (`sessionStorage`).
-- Al cerrar la pestaña, toda la información confidencial se destruye automáticamente.
-
----
-
-## 💻 Instrucciones para USUARIOS (Uso en PC del Trabajo)
-Para utilizar la aplicación en cualquier computador de la compañía, **NO requiere instalar absolutamente nada** (Ni Node.js, ni bases de datos, ni servidores locales).
-
-1. Abra la carpeta `dist`.
-2. Haga **doble clic** en el archivo `SGCN-App.html` (o `index.html`).
-3. El sistema se abrirá automáticamente en su navegador web (Chrome, Edge, etc.) con cartografía **Esri ArcGIS World Street Map** compatible con ejecución local (`file:///`) y estará listo para usarse.
+## Seguridad y Auditoría
+- **Zero-Backend:** Sin servidor propio, sin base de datos remota, sin puertos abiertos ni credenciales embebidas.
+- **Cero datos confidenciales en repositorio:** Ni los colaboradores ni la matriz de procesos (RTO/MTPD) vienen precargados; se cargan bajo demanda en memoria volátil (`sessionStorage`, con cierre automático a los 30 minutos).
+- **Controles activos:** Política **CSP** en `index.html`, protección **anti-XSS** (DOM `textContent` + validación `http/https`), protección **anti-Formula Injection** en CSV/Excel, límite de carga `15 MB`, geocodificación 100% offline y **Red de Apoyo** 100% local (`511` entidades en `13` ciudades).
+- **Verificación:** `npm audit` con **0 vulnerabilidades** y `npm run lint` con **0 errores**.
 
 ---
 
-## 🛠️ Instrucciones para AUDITORES (Auditoría de Código Fuente)
-Esta sección es **exclusiva para los ingenieros que deseen auditar el código fuente**. Si desea recompilar la aplicación desde cero:
+## 💻 Uso Directo (Usuarios Finales — Sin Instalación)
+1. Abra la carpeta `dist/`.
+2. Haga doble clic en `SGCN-App.html` (o `index.html`) en Chrome o Edge.
 
-1. Asegúrese de tener Node.js instalado.
-2. Instale las dependencias locales en la raíz del proyecto:
-   ```bash
-   npm install
-   ```
-3. Compile la aplicación:
-   ```bash
-   npm run build
-   ```
-4. El ejecutable autónomo se generará automáticamente en `dist/SGCN-App.html` y `dist/index.html`.
+---
+
+## 🛠️ Auditoría de Código y Despliegue en Azure / Web Estática
+Para compilar desde cero o integrar en un pipeline (Azure Static Web Apps, Azure App Service o Blob Storage Static Website):
+
+```bash
+npm ci
+npm run lint
+npm run build
+```
+
+Los artefactos finales listos para publicar se generan en la carpeta `dist/` (`dist/index.html` y `dist/SGCN-App.html`). Consulte la documentación completa y ficha técnica en `Manual_y_Documentacion_SGCN.md`.
