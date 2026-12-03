@@ -63,6 +63,7 @@ const MapDashboard = () => {
     
     const [infrastructurePoints, setInfrastructurePoints] = useState([]);
     const [earthquakeAlerts, setEarthquakeAlerts] = useState([]);
+    const [quakeRefreshSignal, setQuakeRefreshSignal] = useState(0);
     const [emergencyAlert, setEmergencyAlert] = useState(null);
     const [focusLocation, setFocusLocation] = useState(null);
     const [bufferRadiusKm, setBufferRadiusKm] = useState(2);
@@ -254,7 +255,7 @@ const MapDashboard = () => {
                     onToggleNews={layers.toggleNews}
                     showNews={layers.showNews}
 
-                    onSimulateAlert={() => setEmergencyAlert({ id: 'sim-' + Date.now(), mag: 6.2, place: "SIMULACRO: Mesa de los Santos, Santander", localTime: new Date().toLocaleString('es-CO'), closestSedeName: "Colmédica Bucaramanga", closestSedeCity: "Bucaramanga", closestSedeDistKm: 34, isNearColmedicaCity: true, coordinates: [-73.12, 6.79] })}
+                    onRefreshEarthquakes={() => setQuakeRefreshSignal(s => s + 1)}
                     onShowHelp={() => setShowHelp(true)}
                     colaboradores={colaboradores}
                     sedes={sedes}
@@ -289,6 +290,7 @@ const MapDashboard = () => {
                             <EarthquakeLayer
                                 visible={layers.showEarthquakes}
                                 sedes={sedes}
+                                refreshSignal={quakeRefreshSignal}
                                 onAlertsUpdate={setEarthquakeAlerts}
                                 onRealEarthquakeAlert={(quakeAlert) => {
                                     setEmergencyAlert(prev => prev || quakeAlert);

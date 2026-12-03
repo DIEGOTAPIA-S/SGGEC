@@ -17,7 +17,7 @@ const MapDrawer = ({
     colaboradores, sedes, earthquakeAlerts, procesos,
     // Actions
     onSave, onGenerateReport, onExportExcel, onShowList, onShowHistory,
-    onSimulateAlert, onLocate,
+    onRefreshEarthquakes, onLocate,
     onColaboradoresLoaded, onClearColaboradores,
     onProcesosLoaded, onClearProcesos,
     // Layer toggles
@@ -62,7 +62,7 @@ const MapDrawer = ({
                         showInfrastructure={showInfrastructure} onToggleInfrastructure={onToggleInfrastructure}
                         showEarthquakes={showEarthquakes} onToggleEarthquakes={onToggleEarthquakes}
                         earthquakeAlerts={earthquakeAlerts}
-                        onSimulateAlert={onSimulateAlert}
+                        onRefreshEarthquakes={onRefreshEarthquakes}
                         onLocate={onLocate}
                         onShowList={onShowList}
                     />
