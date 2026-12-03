@@ -343,7 +343,7 @@ const MapDashboard = () => {
 
                         {showCharts && (
                             <div className="animate-in fade-in slide-in-from-bottom duration-1000">
-                                <GlassCard title="Análisis de Impacto y Métricas de Continuidad" icon="📊" className="mb-8" light={true}>
+                                <GlassCard title="Análisis del Evento" icon="📊" className="mb-8" light={true}>
                                     <div id="charts-capture">
                                         <DashboardCharts
                                             sedes={sedesWithStatus}
