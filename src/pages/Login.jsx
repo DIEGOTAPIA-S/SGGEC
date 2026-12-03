@@ -47,7 +47,7 @@ const Login = () => {
                         Continuidad <span className="text-blue-400">del Negocio</span>
                     </h1>
                     <p className="text-xl text-slate-200 max-w-lg leading-relaxed font-light">
-                        Sistema de georreferenciación para la gestión de crisis.
+                        Sistema de georreferenciación para la gestión de crisis
                     </p>
                 </div>
             </div>
@@ -63,7 +63,7 @@ const Login = () => {
                             Bienvenido
                         </h2>
                         <p className="text-slate-500">
-                            Identifíquese para acceder a la plataforma.
+                            Identifíquese para acceder a la plataforma
                         </p>
                     </div>
 
@@ -75,7 +75,6 @@ const Login = () => {
                                 value={username}
                                 onChange={(e) => setUsername(e.target.value)}
                                 required
-                                placeholder="Ej. Juan Pérez"
                                 className="w-full px-4 py-3 border border-slate-200 rounded-xl text-base transition-all bg-slate-50 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                             />
                         </div>
