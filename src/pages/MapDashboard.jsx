@@ -265,10 +265,6 @@ const MapDashboard = () => {
                         setColaboradores(data);
                         sessionStorage.setItem('sgcn_colaboradores', JSON.stringify(data));
                         layers.setShowColaboradores(true);
-                        const firstValid = data.find(c => c.latitud && c.longitud);
-                        if (firstValid) {
-                            setFocusLocation({ coords: [firstValid.latitud, firstValid.longitud], zoom: 6, timestamp: Date.now() });
-                        }
                     }}
                     onClearColaboradores={() => {
                         setColaboradores([]);

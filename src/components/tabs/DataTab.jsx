@@ -86,14 +86,9 @@ const DataTab = ({
         const reader = new FileReader();
         reader.onload = (evt) => {
             try {
-                const { parsedColaboradores, geocodedByAddressCount } = parseColaboradoresArrayBuffer(evt.target.result, sedes);
+                const { parsedColaboradores } = parseColaboradoresArrayBuffer(evt.target.result, sedes);
                 if (onColaboradoresLoaded) onColaboradoresLoaded(parsedColaboradores);
-                alert(
-                    `✅ Personal Cargado y Georreferenciado Exitosamente\n\n` +
-                    `• Total registros procesados: ${parsedColaboradores.length}\n` +
-                    `• Direcciones estandarizadas y ubicadas localmente: ${geocodedByAddressCount}\n` +
-                    `• Privacidad (PII): Nombres, Cédula, ID SAP, Celular y Correo fueron descartados. Cada registro se identifica por su consecutivo (Colaborador 1, 2... y Fila de Excel) para cruce manual con su archivo local.`
-                );
+                alert(`✅ Personal cargado: ${parsedColaboradores.length}`);
             } catch (error) {
                 alert('❌ Error procesando el archivo Excel localmente: ' + error.message);
             } finally {
