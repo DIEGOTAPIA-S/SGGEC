@@ -65,6 +65,7 @@ const ColaboradoresLayer = ({ visible, colaboradores }) => {
                             <p style={{ margin: '4px 0 0 0', lineHeight: '1.45', fontSize: '0.83rem', color: '#475569' }}>
                                 <strong>Compañía:</strong> {colab.compania || 'Colmédica'}<br />
                                 <strong>Modalidad:</strong> {colab.modalidad || 'Presencial'}<br />
+                                <strong>Dirección:</strong> {colab.direccion || 'N/A'}<br />
                                 <strong>Ciudad:</strong> {colab.ciudad || 'N/A'}
                             </p>
                             {colab.sede_asignada && (

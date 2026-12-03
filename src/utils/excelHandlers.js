@@ -22,59 +22,36 @@ export const validateExcelFile = (file) => {
 export const downloadColaboradoresTemplate = () => {
     const sampleRows = [
         {
+            Consecutivo: 1,
             Compañia: 'COLMEDICA',
-            Cedula: '10000001',
-            'ID SAP': '800001',
-            Nombres: 'PEREZ GOMEZ JUAN CARLOS',
-            Cargo: 'Analista de Operaciones',
             Jerarquia: 'Gerencia de Operaciones',
             Modalidad_Trabajo: 'Presencial',
             Ciudad: 'Bogotá',
             Direccion: 'Cl. 140 # 11-45 Apto 402 Torre B Barrio Cedritos',
-            Celular: '3000000001',
-            Correo: 'ejemplo1@colmedica.com',
-            Contacto_Emergencia_Nombre: 'GOMEZ PEREZ ANA MARIA',
-            Contacto_Emergencia_Telefono: '3100000001',
         },
         {
+            Consecutivo: 2,
             Compañia: 'UMD',
-            Cedula: '10000002',
-            'ID SAP': '800002',
-            Nombres: 'RODRIGUEZ LOPEZ MARIA FERNANDA',
-            Cargo: 'Profesional de Salud',
             Jerarquia: 'Gerencia Médica',
             Modalidad_Trabajo: 'Híbrido',
             Ciudad: 'Villavicencio',
             Direccion: 'Cl 32 # 40A-31 Casa 5 Barrio Barzal Alto',
-            Celular: '3000000002',
-            Correo: 'ejemplo2@colmedica.com',
-            Contacto_Emergencia_Nombre: 'LOPEZ RUIZ CARLOS ALBERTO',
-            Contacto_Emergencia_Telefono: '3100000002',
         },
         {
+            Consecutivo: 3,
             Compañia: 'ALIANSALUD',
-            Cedula: '10000003',
-            'ID SAP': '800003',
-            Nombres: 'MARTINEZ DIAZ ANDRES FELIPE',
-            Cargo: 'Ejecutivo Servicio al Cliente',
             Jerarquia: 'Gerencia Regional Antioquia',
             Modalidad_Trabajo: 'Remoto',
             Ciudad: 'Medellín',
             Direccion: 'Cra 43B # 14-44 Apto 301 Barrio El Poblado',
-            Celular: '3000000003',
-            Correo: 'ejemplo3@colmedica.com',
-            Contacto_Emergencia_Nombre: 'DIAZ TORRES LAURA SOFIA',
-            Contacto_Emergencia_Telefono: '3100000003',
         },
     ];
     const ws = utils.json_to_sheet(sampleRows);
     ws['!cols'] = [
-        { wch: 15 }, { wch: 12 }, { wch: 10 }, { wch: 32 }, { wch: 26 },
-        { wch: 28 }, { wch: 18 }, { wch: 16 }, { wch: 46 }, { wch: 14 },
-        { wch: 28 }, { wch: 30 }, { wch: 24 },
+        { wch: 13 }, { wch: 15 }, { wch: 28 }, { wch: 18 }, { wch: 16 }, { wch: 50 },
     ];
     const wb = utils.book_new();
-    utils.book_append_sheet(wb, ws, 'Colaboradores_SAP');
+    utils.book_append_sheet(wb, ws, 'Personal');
     writeFile(wb, 'Plantilla_Colaboradores_SGCN.xlsx');
 };
 
@@ -183,7 +160,8 @@ export const parseColaboradoresArrayBuffer = (arrayBuffer, sedes = []) => {
             const hasAnyValue = Object.values(row).some((v) => v !== null && v !== undefined && String(v).trim() !== '');
             if (!hasAnyValue) return null;
 
-            const consecutivo = idx + 1;
+            const rawConsecutivo = String(getFieldFlexible(row, ['Consecutivo', 'No', 'Num', 'Numero', 'Item'])).trim();
+            const consecutivo = rawConsecutivo || (idx + 1);
             const filaExcel = idx + 2;
 
             const rawDireccion = String(getFieldFlexible(row, ['Direccion', 'Dirección', 'Domicilio', 'Residencia'])).trim();
